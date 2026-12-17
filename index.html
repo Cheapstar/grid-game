@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071014">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='tomato' d='M1 3h8l3 18L23 3h9L14 30H7z'/%3E%3C/svg%3E">
+  <title>VERSUS — After Hours</title>
+</head>
+<body>
+  <main id="app">
+    <div id="scene"></div>
+    <div class="shade"></div>
+    <header>
+      <div class="identity">
+        <h1 aria-label="Versus After Hours">
+          <svg viewBox="0 0 200 40" fill="currentColor" aria-hidden="true">
+            <g transform="translate(10 1) skewX(-13)">
+              <path d="M0 0H11L15 26 22 0H33L20 38H7Z"/>
+              <path d="M35 0H63L61 9H46V14H59L57 23H46V29H62L60 38H35Z"/>
+              <path fill-rule="evenodd" d="M65 0H89L96 6V18L89 23 95 38H83L78 25H76V38H65ZM76 9V17H83L85 15V11L83 9Z"/>
+              <path id="s-letter" d="M103 0H129L127 9H111L109 11V14H122L128 19V32L122 38H97L99 29H115L117 27V23H104L98 18V6Z"/>
+              <path d="M132 0H143V27L145 29H149L151 27V0H162V32L156 38H138L132 32Z"/>
+              <use href="#s-letter" x="67"/>
+            </g>
+          </svg>
+          <span>After Hours</span>
+        </h1>
+        <div class="location">
+          <strong>Neon Alley</strong>
+          <span><i></i>Free training</span>
+        </div>
+      </div>
+      <div class="tools">
+        <div class="hits"><output id="hits">00</output> Hits</div>
+        <button id="speed" title="Slow motion (Z)" aria-label="Slow motion" aria-pressed="false">1×</button>
+        <button id="sound" title="Sound (M)" aria-label="Sound" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+        </button>
+        <button id="reset" title="Reset training (R)" aria-label="Reset training"><svg viewBox="0 0 24 24"><path d="M3.5 10a8.5 8.5 0 1 1 1 7M3 4v6h6"/></svg></button>
+        <button id="pause" title="Pause and controls (Esc)" aria-label="Pause and controls"><svg viewBox="0 0 24 24"><path stroke-width="4.2" stroke-linecap="butt" d="M8 5v14M16 5v14"/></svg></button>
+        <button id="full" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path class="off" d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><path class="on" d="M8 4v5H3m18 0h-5V4M8 20v-5H3m18 0h-5v5"/></svg>
+        </button>
+      </div>
+    </header>
+    <section class="dock" aria-label="Training controls">
+      <div id="feedback" role="status"></div>
+      <div class="group movement">
+        <h2>Movement</h2>
+        <div class="walk">
+          <div class="walk-keys">
+            <div class="arrows">
+              <kbd data-code="KeyW">W</kbd><kbd data-code="KeyA">A</kbd><kbd data-code="KeyS">S</kbd><kbd data-code="KeyD">D</kbd>
+            </div>
+            <b>Move</b>
+          </div>
+          <div class="run-key"><kbd data-code="ShiftLeft">Shift</kbd><b>Run</b></div>
+        </div>
+      </div>
+      <div class="group"><h2>Parkour</h2><div class="actions" id="parkour"></div></div>
+      <div class="group"><h2>Combat</h2><div class="actions" id="combat"></div></div>
+      <div class="group"><h2>Specials</h2><div class="actions" id="specials"></div></div>
+    </section>
+    <dialog id="menu" aria-labelledby="menu-title">
+      <div class="menu-body">
+        <div class="pause-head"><h2 id="menu-title">Paused</h2><button id="resume">Resume <kbd>Esc</kbd></button></div>
+        <p>Stand beside the red bag to land a strike. Press E near a crate to leap onto it, then Q to drop. Both specials recharge when the five bars above the worker refill.</p>
+        <div class="shortcuts">
+          <span><kbd>WASD</kbd> or arrows to move</span><span><kbd>Shift</kbd> Run</span>
+          <span><kbd>Z</kbd> Slow motion</span><span><kbd>M</kbd> Sound</span>
+          <span><kbd>R</kbd> Reset</span><span><kbd>F</kbd> Fullscreen</span>
+        </div>
+        <details id="reference">
+          <summary>Original artwork</summary>
+          <img loading="lazy" src="./character_artystyle.png" alt="Office worker character and animation studies">
+          <img loading="lazy" src="./background.png" alt="Night street artwork">
+        </details>
+      </div>
+    </dialog>
+    <div id="loading" role="status">Loading Neon Alley</div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

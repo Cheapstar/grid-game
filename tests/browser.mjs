@@ -1,0 +1,176 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { mkdir } from 'node:fs/promises';
+
+const server = await createServer({ server:{ host:'127.0.0.1', port:0 }, logLevel:'error' });
+await server.listen();
+const url = server.resolvedUrls.local[0];
+let browser;
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+  });
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => { if (msg.type()==='error') errors.push(msg.text()); });
+  await mkdir('test-results',{recursive:true});
+  const capture = name => page.screenshot({path:'test-results/'+name+'.png'});
+  const state = () => page.evaluate(() => window.__versus.getState());
+  const advance = ms => page.evaluate(n => window.advanceTime(n), ms);
+  const press = key => page.keyboard.press(key);
+  const hold = async (key,ms) => {
+    await page.keyboard.down(key);
+    await advance(ms);
+    await page.keyboard.up(key);
+  };
+  const trigger = name => page.click('[data-action="'+name+'"]');
+  const reset = () => press('r');
+
+  // A normal visit must animate without the frame-step hook.
+  await page.goto(url);
+  await page.waitForFunction(() => window.__versus);
+  await trigger('punch');
+  await page.waitForFunction(() => window.__versus.getState().hits===1);
+  await page.goto(url+'?manual');
+  await page.waitForFunction(() => window.__versus);
+  await advance(100);
+  const initial = await state();
+  assert.ok(initial.grounded);
+  await capture('alley');
+
+  await trigger('jump');
+  await advance(400);
+  assert.ok((await state()).position.y>1 && !(await state()).grounded);
+  await capture('jump');
+  await advance(650);
+  assert.ok((await state()).grounded);
+  await press('q');
+  await advance(40);
+  assert.ok((await state()).hint.includes('Climb'));
+  await trigger('vault');
+  await advance(1000);
+  const first = await state();
+  assert.ok(first.grounded && first.position.y>.7, 'climb first ledge');
+  await press('e');
+  await advance(1000);
+  const top = await state();
+  assert.ok(top.grounded && top.position.y>1.55, 'climb upper ledge');
+  await capture('upper-ledge');
+  for (const expected of [first.position.y,0]) {
+    await trigger('drop');
+    await advance(870);
+    const landed = await state();
+    assert.ok(landed.grounded && Math.abs(landed.position.y-expected)<.02,'drop lands on next surface');
+  }
+
+  await reset();
+  await hold('d',900);
+  const beside = await state();
+  assert.ok(beside.screen.x > initial.screen.x+60 && beside.screen.x<880,'solid bag blocks player');
+  await trigger('punch');
+  await advance(330);
+  assert.equal((await state()).hits,1,'close punch connects');
+  assert.ok((await state()).screen.x<beside.screen.x-50,'windup makes space');
+  await capture('punch');
+  await advance(500);
+  await press('k');
+  await advance(345);
+  assert.equal((await state()).hits,2);
+  await capture('kick');
+  await advance(650);
+  await trigger('special');
+  await advance(1000);
+  assert.equal((await state()).hits,3);
+  assert.ok(await page.locator('.stamp').isDisabled());
+  await capture('overtime');
+  await advance(2300);
+  await press('u');
+  await advance(910);
+  assert.equal((await state()).hits,4);
+  await capture('reject');
+  await advance(230);
+  await capture('denied');
+  await advance(800);
+  await hold('ArrowUp',690);
+  assert.ok((await state()).screen.y<initial.screen.y-63,'moves away from target');
+  await press('j');
+  await advance(750);
+  assert.equal((await state()).hits,4,'out-of-range strike misses');
+
+  await reset();
+  assert.equal((await state()).hits,0);
+  await trigger('slide');
+  await advance(293);
+  assert.ok((await state()).screen.x>initial.screen.x+40);
+  await capture('slide');
+  await reset();
+  await hold('s',300);
+  const walk = (await state()).screen.y-initial.screen.y;
+  await reset();
+  await page.keyboard.down('Shift');
+  await hold('s',300);
+  await page.keyboard.up('Shift');
+  assert.ok((await state()).screen.y-initial.screen.y>walk*1.4,'run is faster');
+  await hold('s',3000);
+  assert.ok((await state()).screen.y<820,'curb stops movement');
+  await capture('edge');
+  await reset();
+  await hold('s',550);
+  await hold('d',1360);
+  await press('e');
+  await advance(1100);
+  assert.ok((await state()).position.y>1,'right ledge is reachable');
+  await capture('right-ledge');
+  await press('q');
+  await advance(900);
+  assert.ok((await state()).position.y<.02,'right ledge can be left');
+
+  await page.click('#reset');
+  await page.click('#speed');
+  await page.click('#sound');
+  await press('Space');
+  await advance(400);
+  assert.ok((await state()).t<.3,'half speed');
+  assert.ok((await state()).sound);
+  await page.click('#pause');
+  const before = await state();
+  await advance(750);
+  assert.deepEqual(await state(),before,'pause freezes the world');
+  await page.click('summary');
+  await page.waitForFunction(() => [...document.images].every(img=>img.naturalWidth>0));
+  await press('Escape');
+  await advance(400);
+  assert.ok(!(await state()).paused && (await state()).t>before.t);
+  await press('m');
+  await press('z');
+  await reset();
+  await page.setViewportSize({width:1280,height:720});
+  await advance(100);
+  const shot = await capture('laptop');
+  // Catch a cleared WebGL buffer on resize even when the DOM HUD still works.
+  const variation = await page.evaluate(async encoded => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + encoded;
+    await img.decode();
+    const c = document.createElement('canvas').getContext('2d');
+    c.drawImage(img,320,150,640,350,0,0,64,35);
+    const red = c.getImageData(0,0,64,35).data.filter((_,i) => i%4===0);
+    return Math.max(...red) - Math.min(...red);
+  },shot.toString('base64'));
+  assert.ok(variation>100, 'gameplay layer repainted after resize');
+  await press('Space');
+  await advance(350);
+  assert.ok((await state()).position.y>1,'space jumps after closing the menu');
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.actions button')].every(b=>{
+    const r=b.getBoundingClientRect();
+    return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
+  })));
+  assert.deepEqual(errors,[]);
+  console.log('Passed desktop play, parkour routes, combat, misses, controls and pause. Captures in test-results/.');
+} finally {
+  await browser?.close();
+  await server.close();
+}
