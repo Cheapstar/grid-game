@@ -129,6 +129,46 @@ try {
   assert.ok((await state()).position.y<.02,'right ledge can be left');
 
   await page.click('#reset');
+  // Rig inspector toggle, live skeleton overlay, and ragdoll impact/recovery cycle.
+  await press('v');
+  await advance(50);
+  const rigOn = await state();
+  assert.ok(rigOn.rigVisible, 'V toggles rig inspector open');
+  assert.equal(rigOn.rig.jointCount, 17);
+  assert.equal(rigOn.rig.boneCount, 16);
+  assert.equal(await page.locator('#rig-stats').textContent(), '17 joints · 16 bones');
+  await capture('rig');
+
+  await press('b');
+  await advance(250);
+  const flying = await state();
+  assert.ok(flying.ragdoll && flying.mode === 'ragdoll', 'B launches active ragdoll');
+  assert.equal(flying.rig.physicsBodies, 13);
+  assert.equal(flying.rig.physicsJoints, 12);
+  await capture('ragdoll');
+
+  // Advance until ragdoll enters recovery and then settles back into idle.
+  for (let i = 0; i < 30 && !(await state()).recovering; i++) await advance(100);
+  assert.ok((await state()).recovering, 'ragdoll enters active recovery');
+  assert.equal(await page.locator('#rig-mode').textContent(), 'Recovering');
+  await capture('recovering');
+
+  for (let i = 0; i < 20 && (await state()).ragdoll; i++) await advance(100);
+  const recovered = await state();
+  assert.ok(!recovered.ragdoll && recovered.grounded && recovered.mode === 'idle', 'ragdoll recovers to idle');
+
+  // Resetting mid-ragdoll must cleanly despawn physics bodies.
+  await press('b');
+  await advance(150);
+  assert.ok((await state()).ragdoll);
+  await reset();
+  await advance(50);
+  const afterReset = await state();
+  assert.ok(!afterReset.ragdoll && afterReset.grounded && afterReset.rig.physicsBodies === 1, 'reset cleans up ragdoll');
+  await press('v');
+  assert.ok(!(await state()).rigVisible, 'V closes rig inspector');
+
+  await page.click('#reset');
   await page.click('#speed');
   await page.click('#sound');
   await press('Space');

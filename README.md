@@ -18,6 +18,7 @@ Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL p
 | L | Overtime, a palm blast with a flurry of paperwork |
 | U | Reject, a giant rubber stamp slam |
 | Z / M | Toggle half speed / sound |
+| V / B | Toggle rig overlay / test ragdoll impact |
 | R / F | Reset training / toggle fullscreen |
 | Esc | Pause, review controls and artwork, or resume |
 
@@ -25,9 +26,9 @@ Click any move on the bottom bar to try it. The two specials share a 2.8 second 
 
 ## Art and implementation
 
-- The game uses a fixed isometric view with a tracking camera. The street is an imagegen adaptation of [background.png](background.png), with baked people, markers and boxes removed. The original is available alongside the [worker study](character_artystyle.png) in the pause menu.
-- [worker.js](src/worker.js) draws the articulated character, clothing and facial expressions. The animation uses hand-authored poses, secondary motion, held anticipation and exaggerated recoil. Side views mirror with direction, with a rear view during movement away from the camera.
-- [game.js](src/game.js) runs a fixed 60 Hz [Rapier character controller](https://rapier.rs/docs/user_guides/javascript/character_controller/). Colliders trace the street boundary, bag and ledges. A shortened capsule follows the slide. [render.js](src/render.js) uses Three.js sprites and an orthographic camera to project these onto the illustrated street. The storefronts and upper balcony are scenery.
+- The game uses an isometric 2.5D stage with a tracking camera and offscreen 3D character rendering (*The First Slam Dunk* / Takehiko Inoue cel-shading with cross-hatching and inverted-hull ink outlines). The street is an imagegen adaptation of [background.png](concept/background.png), with baked people, markers and boxes removed. The original is available alongside the [worker study](concept/character_artystyle.png) in the pause menu.
+- Character mechanics, 3D cel-shaded rendering, animation, and 6-DOF ragdoll physics live in [src/character/](src/character/) ([rig.js](src/character/rig.js), [cel-shader.js](src/character/cel-shader.js), [humanoid3d.js](src/character/humanoid3d.js), [ragdoll.js](src/character/ragdoll.js), [animator.js](src/character/animator.js), [controller.js](src/character/controller.js), [rig-overlay.js](src/character/rig-overlay.js)) using a fixed 17-joint / 16-bone canonical 3D rig and 13-body Rapier ragdoll. Character-specific moves, poses, and palette live in [src/characters/worker/](src/characters/worker/). See [AGENTS.md](AGENTS.md) when adding new characters.
+- [game.js](src/game.js) runs a fixed 60 Hz [Rapier character controller](https://rapier.rs/docs/user_guides/javascript/character_controller/). Colliders trace the street boundary, bag and ledges. A shortened capsule follows the slide. [render.js](src/render.js) renders the 3D cel-shaded character and rig overlay onto an offscreen `WebGLRenderTarget` and composites both the character card and wet-pavement reflection onto the illustrated street. The storefronts and upper balcony are scenery.
 - [street.js](src/street.js) adds rain, light and ripple effects. Audio and effects are synthesized locally. The fonts are bundled with the game.
 
 ## Browser checks
