@@ -1,134 +1,13 @@
 import * as THREE from 'three';
 import { PHYSICS_BODIES } from './rig.js';
 import { createInkOutlineMaterial, createOutlinedMesh, createSlamDunkMaterial } from './cel-shader.js';
-
-function drawInoueFaceTexture(canvas, expression, blink) {
-  const c = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  c.clearRect(0, 0, w, h);
-
-  const ink = '#130b0f';
-  const cheek = '#b86843';
-  const white = '#f7ebd4';
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-
-  // Subtle cheekbone & nose bridge manga cross-hatching.
-  c.strokeStyle = 'rgba(72, 34, 24, 0.34)';
-  c.lineWidth = 1.6;
-  for (let i = 0; i < 6; i++) {
-    c.beginPath();
-    c.moveTo(54 + i * 5, 138);
-    c.lineTo(48 + i * 5, 148);
-    c.moveTo(166 + i * 5, 138);
-    c.lineTo(160 + i * 5, 148);
-    c.stroke();
-  }
-
-  // Nose bridge & nostrils (realistic Inoue ink shadow).
-  c.strokeStyle = ink;
-  c.lineWidth = 3.2;
-  c.beginPath();
-  c.moveTo(128, 108);
-  c.lineTo(126, 146);
-  c.lineTo(134, 151);
-  c.stroke();
-  c.fillStyle = cheek;
-  c.beginPath();
-  c.moveTo(126, 112);
-  c.lineTo(116, 148);
-  c.lineTo(126, 148);
-  c.closePath();
-  c.fill();
-
-  // Heavy Takehiko Inoue expressive eyebrows.
-  const furrow = expression === 'yell' ? 10 : expression === 'grit' ? 7 : 4;
-  c.strokeStyle = ink;
-  c.lineWidth = 6.5;
-  c.beginPath();
-  c.moveTo(72, 92 - furrow * 0.4);
-  c.lineTo(112, 96 + furrow);
-  c.moveTo(184, 92 - furrow * 0.4);
-  c.lineTo(144, 96 + furrow);
-  c.stroke();
-
-  // Intense narrow anime eyes.
-  const drawEye = (cx, dir) => {
-    if (blink) {
-      c.strokeStyle = ink;
-      c.lineWidth = 4;
-      c.beginPath();
-      c.moveTo(cx - 16, 114);
-      c.lineTo(cx + 16, 114);
-      c.stroke();
-      return;
-    }
-    const openY = expression === 'impact' ? 13 : 9;
-    c.fillStyle = white;
-    c.strokeStyle = ink;
-    c.lineWidth = 3.6;
-    c.beginPath();
-    c.moveTo(cx - 17, 112 - dir * 3);
-    c.lineTo(cx + 17, 112 + dir * 2);
-    c.lineTo(cx + 13, 112 + openY);
-    c.lineTo(cx - 13, 112 + openY);
-    c.closePath();
-    c.fill();
-    c.stroke();
-
-    c.fillStyle = ink;
-    c.beginPath();
-    c.arc(cx + dir * 2, 115, 5.2, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = white;
-    c.beginPath();
-    c.arc(cx + dir * 3.5, 113.5, 1.6, 0, Math.PI * 2);
-    c.fill();
-  };
-  drawEye(95, 1);
-  drawEye(161, -1);
-
-  // Mouth & jaw grit/yell.
-  c.strokeStyle = ink;
-  c.lineWidth = 3.4;
-  if (expression === 'yell' || expression === 'impact') {
-    c.fillStyle = '#471520';
-    c.beginPath();
-    c.moveTo(104, 174);
-    c.quadraticCurveTo(128, 166, 152, 174);
-    c.lineTo(146, 194);
-    c.quadraticCurveTo(128, 199, 110, 194);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    c.fillStyle = white;
-    c.fillRect(112, 173, 32, 6);
-  } else if (expression === 'grit') {
-    c.fillStyle = white;
-    c.beginPath();
-    c.rect(108, 175, 40, 9);
-    c.fill();
-    c.stroke();
-    c.beginPath();
-    c.moveTo(118, 175);
-    c.lineTo(118, 184);
-    c.moveTo(128, 175);
-    c.lineTo(128, 184);
-    c.moveTo(138, 175);
-    c.lineTo(138, 184);
-    c.stroke();
-  } else {
-    c.beginPath();
-    c.moveTo(110, 179);
-    c.lineTo(128, 177);
-    c.lineTo(146, 176);
-    c.stroke();
-  }
-}
+import { loft, panel } from './geometry.js';
+import { buildHead } from './head.js';
 
 function latheSegment(points, radialSegs = 14) {
   const pts = points.map(([r, y]) => new THREE.Vector2(r, y));
+  // Three builds outward-facing triangles from bottom to top.
+  if (pts[0].y > pts.at(-1).y) pts.reverse();
   return new THREE.LatheGeometry(pts, radialSegs);
 }
 
@@ -164,8 +43,6 @@ export class Humanoid3D {
     this.profile = profile;
     this.root = new THREE.Group();
     this.bones = {};
-    this.lastExpression = '';
-    this.lastBlink = false;
 
     const pal = {
       skin: '#ebb182',
@@ -189,8 +66,8 @@ export class Humanoid3D {
       ...(profile.palette || {}),
     };
 
-    const outBody = createInkOutlineMaterial(0.011, pal.ink);
-    const outFine = createInkOutlineMaterial(0.007, pal.ink);
+    const outBody = createInkOutlineMaterial(0.0085, pal.ink);
+    const outFine = createInkOutlineMaterial(0.004, pal.ink);
 
     const matSkin = createSlamDunkMaterial({ color: pal.skin, shadowColor: pal.skinShadow, deepShadowColor: pal.skinDeep, inkColor: pal.ink });
     const matShirt = createSlamDunkMaterial({ color: pal.shirt, shadowColor: pal.shirtShadow, deepShadowColor: pal.shirtDeep, inkColor: pal.ink, hatchStrength: 0.78 });
@@ -201,21 +78,6 @@ export class Humanoid3D {
     const matBelt = createSlamDunkMaterial({ color: pal.belt, shadowColor: '#100b0c', inkColor: pal.ink });
     const matGold = createSlamDunkMaterial({ color: pal.gold, shadowColor: '#997538', inkColor: pal.ink, hatchStrength: 0.25 });
 
-    this.faceCanvas = document.createElement('canvas');
-    this.faceCanvas.width = 256;
-    this.faceCanvas.height = 256;
-    drawInoueFaceTexture(this.faceCanvas, 'guard', false);
-    this.faceTex = new THREE.CanvasTexture(this.faceCanvas);
-    this.faceTex.colorSpace = THREE.SRGBColorSpace;
-    const matFace = createSlamDunkMaterial({
-      color: pal.skin,
-      shadowColor: pal.skinShadow,
-      deepShadowColor: pal.skinDeep,
-      inkColor: pal.ink,
-      hatchStrength: 0.5,
-      map: this.faceTex,
-    });
-
     const d = profile.dimensions;
     for (const name of PHYSICS_BODIES) {
       const g = new THREE.Group();
@@ -223,184 +85,103 @@ export class Humanoid3D {
       this.root.add(g);
     }
 
-    // 1. Pelvis + Leather Belt + Brass Buckle
-    const pelvisMesh = createOutlinedMesh(
-      latheSegment([[0.001, -0.08], [0.125, -0.06], [0.145, 0.0], [0.128, 0.08], [0.001, 0.10]], 16),
-      matPants,
-      outBody,
-    );
-    pelvisMesh.scale.set(1.06, 1.0, 0.78);
-    this.bones.pelvis.add(pelvisMesh);
+    const hips = this.bones.pelvis;
+    hips.add(createOutlinedMesh(loft([
+      [-0.098, 0.03, 0.052], [-0.079, 0.126, 0.095, -0.012],
+      [-0.025, 0.168, 0.127, -0.01], [0.057, 0.155, 0.11], [0.077, 0.114, 0.08],
+    ]), matPants, outBody));
+    const belt = createOutlinedMesh(new THREE.CylinderGeometry(0.159, 0.162, 0.04, 24), matBelt, outFine);
+    belt.scale.z = 0.74;
+    belt.position.y = 0.06;
+    const buckle = createOutlinedMesh(new THREE.BoxGeometry(0.059, 0.043, 0.012), matGold, outFine);
+    buckle.position.set(0, 0.06, 0.121);
+    const inset = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.014), matBelt);
+    inset.position.set(0, 0.06, 0.123);
+    hips.add(belt, buckle, inset);
 
-    const beltMesh = createOutlinedMesh(new THREE.CylinderGeometry(0.138, 0.142, 0.042, 16), matBelt, outFine);
-    beltMesh.scale.set(1.06, 1, 0.78);
-    beltMesh.position.y = 0.062;
-    this.bones.pelvis.add(beltMesh);
+    const shirt = this.bones.chest;
+    // Loose cotton tucked at the waistband, with uneven gathers on both sides.
+    const chestGeo = loft([
+      [0.002, 0.117, 0.084], [0.076, 0.142, 0.101], [0.103, 0.165, 0.117],
+      [0.119, 0.152, 0.104], [0.157, 0.164, 0.117], [0.18, 0.157, 0.111],
+      [0.33, 0.185, 0.126], [0.406, 0.191, 0.109], [0.445, 0.152, 0.091],
+      [0.472, 0.067, 0.072], [0.475, 0.001, 0.001],
+    ], 28, (p, a, row) => {
+      if (row >= 2 && row <= 5) {
+        p.y += 0.017 * Math.sin(3 * a + row * 0.6);
+        p.x += 0.009 * Math.cos(5 * a - row * 0.4);
+      }
+      if (row >= 5 && row <= 7) p.z += 0.005 * Math.sin(7 * a);
+    });
+    shirt.add(createOutlinedMesh(chestGeo, matShirt, outBody));
 
-    const buckle = createOutlinedMesh(new THREE.BoxGeometry(0.05, 0.045, 0.025), matGold, outFine);
-    buckle.position.set(0, 0.062, 0.112);
-    this.bones.pelvis.add(buckle);
+    const collar = createOutlinedMesh(new THREE.CylinderGeometry(0.08, 0.1, 0.053, 16), matShirt, outFine);
+    collar.position.set(0, 0.455, 0.006);
+    shirt.add(collar);
+    for (const s of [-1, 1]) {
+      const point = createOutlinedMesh(panel([
+        [0.004 * s, 0.012], [0.059 * s, 0.048], [0.101 * s, 0.01], [0.061 * s, -0.058],
+      ]), matShirt, outFine);
+      point.rotation.set(-0.37, s * 0.28, 0);
+      point.position.set(0, 0.427, 0.115);
+      shirt.add(point);
+    }
 
-    // 2. Chest (V-taper athletic dress shirt + collar + 2-segment dynamic tie)
-    const chestGeo = latheSegment([
-      [0.001, -0.04],
-      [0.122, 0.0],
-      [0.138, 0.16],
-      [0.172, 0.34],
-      [0.162, 0.43],
-      [0.072, 0.46],
-      [0.001, 0.47],
-    ], 16);
-    const chestMesh = createOutlinedMesh(chestGeo, matShirt, outBody);
-    chestMesh.scale.set(1.14, 1.0, 0.66);
-    this.bones.chest.add(chestMesh);
+    const pocket = createOutlinedMesh(panel([
+      [-0.038, 0.044], [0.038, 0.044], [0.038, -0.026], [0, -0.044], [-0.038, -0.026],
+    ]), matShirt, outFine);
+    pocket.rotation.set(0.07, 0.38, 0);
+    pocket.position.set(0.09, 0.286, 0.111);
+    shirt.add(pocket);
 
-    // Shirt collar & placket seam
-    const collar = createOutlinedMesh(new THREE.CylinderGeometry(0.078, 0.095, 0.06, 12), matShirt, outFine);
-    collar.position.set(0, 0.455, 0.008);
-    this.bones.chest.add(collar);
-
-    const pocket = createOutlinedMesh(new THREE.BoxGeometry(0.062, 0.072, 0.014), matShirt, outFine);
-    pocket.position.set(0.085, 0.28, 0.105);
-    this.bones.chest.add(pocket);
-
-    // Articulated 2-segment crimson tie hanging from collar
+    const knot = createOutlinedMesh(new THREE.CylinderGeometry(0.03, 0.017, 0.043, 6), matTie, outFine);
+    knot.position.set(0, 0.415, 0.133);
+    shirt.add(knot);
     this.tieUpper = new THREE.Group();
-    this.tieUpper.position.set(0, 0.43, 0.108);
-    const knot = createOutlinedMesh(new THREE.ConeGeometry(0.028, 0.05, 6), matTie, outFine);
-    knot.rotation.x = Math.PI;
-    knot.position.set(0, -0.015, 0.01);
-    this.tieUpper.add(knot);
-    const tieMid = createOutlinedMesh(new THREE.BoxGeometry(0.042, 0.19, 0.012), matTie, outFine);
-    tieMid.position.set(0, -0.12, 0.008);
+    this.tieUpper.position.set(0, 0.397, 0.138);
+    const tieMid = createOutlinedMesh(panel([
+      [-0.013, 0], [0.013, 0], [0.025, -0.165], [-0.025, -0.165],
+    ]), matTie, outFine);
     this.tieUpper.add(tieMid);
-
     this.tieLower = new THREE.Group();
-    this.tieLower.position.set(0, -0.21, 0.008);
-    const tieBlade = createOutlinedMesh(new THREE.ConeGeometry(0.032, 0.19, 4), matTie, outFine);
-    tieBlade.rotation.y = Math.PI / 4;
-    tieBlade.rotation.x = Math.PI;
-    tieBlade.scale.set(1.0, 1.0, 0.25);
-    tieBlade.position.set(0, -0.09, 0);
-    this.tieLower.add(tieBlade);
+    this.tieLower.position.y = -0.162;
+    this.tieLower.add(createOutlinedMesh(panel([
+      [-0.025, 0], [0.025, 0], [0.034, -0.108], [0, -0.145], [-0.034, -0.108],
+    ]), matTie, outFine));
     this.tieUpper.add(this.tieLower);
-    this.bones.chest.add(this.tieUpper);
+    shirt.add(this.tieUpper);
 
-    // 3. Head (Neck + realistic Takehiko Inoue sculpted jawline, face plate, hair, glasses)
-    const neckMesh = createOutlinedMesh(new THREE.CylinderGeometry(0.055, 0.064, 0.13, 12), matSkin, outFine);
-    neckMesh.position.set(0, -0.075, 0);
-    this.bones.head.add(neckMesh);
+    this.updateHead = buildHead(this.bones.head, pal, {
+      skin: matSkin, hair: matHair, fine: outFine, ink: outBody,
+    });
 
-    const skullGeo = new THREE.SphereGeometry(0.112, 18, 14);
-    const skull = createOutlinedMesh(skullGeo, matSkin, outBody);
-    skull.scale.set(0.84, 1.06, 0.96);
-    skull.position.set(0, 0.02, -0.005);
-    this.bones.head.add(skull);
-
-    // Face front curved patch mapped with the dynamic Inoue ink face texture
-    const facePatchGeo = new THREE.SphereGeometry(0.114, 16, 12, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.24, Math.PI * 0.56);
-    const facePatch = new THREE.Mesh(facePatchGeo, matFace);
-    facePatch.rotation.y = Math.PI * 0.5;
-    facePatch.scale.set(0.96, 1.06, 0.84);
-    facePatch.position.set(0, 0.015, -0.003);
-    this.bones.head.add(facePatch);
-
-    // Ears
-    for (const sx of [-1, 1]) {
-      const ear = createOutlinedMesh(new THREE.SphereGeometry(0.024, 8, 8), matSkin, outFine);
-      ear.scale.set(0.55, 1.35, 0.85);
-      ear.position.set(sx * 0.092, 0.01, -0.01);
-      this.bones.head.add(ear);
-    }
-
-    // Tousled Takehiko Inoue dark hair crown & locks
-    const hairCrown = createOutlinedMesh(
-      new THREE.SphereGeometry(0.118, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
-      matHair,
-      outBody,
-    );
-    hairCrown.scale.set(0.90, 1.06, 1.02);
-    hairCrown.position.set(0, 0.032, -0.012);
-    hairCrown.rotation.x = -0.18;
-    this.bones.head.add(hairCrown);
-
-    const hairBack = createOutlinedMesh(new THREE.SphereGeometry(0.104, 12, 10), matHair, outFine);
-    hairBack.scale.set(0.95, 1.0, 0.90);
-    hairBack.position.set(0, 0.008, -0.032);
-    this.bones.head.add(hairBack);
-    for (const [nx, ny, nz, rx, rz] of [
-      [-0.048, -0.068, -0.082, 0.25, 0.14],
-      [0, -0.072, -0.088, 0.28, 0],
-      [0.048, -0.068, -0.082, 0.25, -0.14],
-    ]) {
-      const nape = createOutlinedMesh(new THREE.ConeGeometry(0.030, 0.072, 5), matHair, outFine);
-      nape.position.set(nx, ny, nz);
-      nape.rotation.set(Math.PI + rx, 0, rz);
-      this.bones.head.add(nape);
-    }
-
-    for (const [bx, by, bz, rx, rz, s] of [
-      [-0.055, 0.085, 0.085, 0.38, 0.25, 1.0],
-      [-0.015, 0.095, 0.095, 0.42, 0.05, 1.15],
-      [0.032, 0.092, 0.092, 0.40, -0.18, 1.1],
-      [0.072, 0.075, 0.076, 0.35, -0.38, 0.9],
-      [-0.082, 0.04, 0.03, 0.2, 0.45, 0.85],
-      [0.082, 0.04, 0.03, 0.2, -0.45, 0.85],
-    ]) {
-      const spike = createOutlinedMesh(new THREE.ConeGeometry(0.028 * s, 0.095 * s, 5), matHair, outFine);
-      spike.position.set(bx, by, bz);
-      spike.rotation.set(rx + Math.PI * 0.5, 0, rz);
-      this.bones.head.add(spike);
-    }
-
-    // Rectangular Glasses group (pops off along +Z/+Y during heavy impact)
-    this.glassesGroup = new THREE.Group();
-    this.glassesGroup.position.set(0, 0.026, 0.105);
-    const matFrame = createSlamDunkMaterial({ color: '#171115', shadowColor: '#090608', inkColor: pal.ink });
-    const matLens = new THREE.MeshBasicMaterial({ color: '#9ed9e8', transparent: true, opacity: 0.26 });
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, 0.008), matFrame);
-    this.glassesGroup.add(bridge);
-    for (const sx of [-1, 1]) {
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.032, 0.009), matFrame);
-      rim.position.set(sx * 0.038, 0, 0);
-      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.023), matLens);
-      lens.position.set(sx * 0.038, 0, 0.0055);
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.007, 0.11), matFrame);
-      temple.position.set(sx * 0.066, 0.004, -0.052);
-      this.glassesGroup.add(rim, lens, temple);
-    }
-    this.bones.head.add(this.glassesGroup);
-
-    // 4. Arms (Rolled sleeves + forearms + wristwatch + switchable Fist / Open Pak Mei Palm)
+    // Arms (Rolled sleeves + forearms + wristwatch + switchable Fist / Open Pak Mei Palm)
     this.hands = {};
     for (const side of ['left', 'right']) {
       const upperGroup = this.bones[`${side}UpperArm`];
       const uLen = d.upperArmLength;
-      // Shoulder cap + rolled white shirtsleeve + muscular bicep emerging below cuff
-      const sleeveGeo = latheSegment([
-        [0.001, 0.05],
-        [0.058, 0.025],
-        [0.064, -0.04],
-        [0.056, -0.17],
-        [0.065, -0.19],
-        [0.063, -0.22],
-        [0.048, -0.225],
-      ], 14);
-      upperGroup.add(createOutlinedMesh(sleeveGeo, matShirt, outBody));
-      const bicepGeo = latheSegment([
-        [0.048, -0.215],
-        [0.050, -0.26],
-        [0.044, -uLen],
-        [0.001, -uLen - 0.02],
-      ], 12);
-      upperGroup.add(createOutlinedMesh(bicepGeo, matSkin, outBody));
+      const sleeveGeo = loft([
+        [-0.24, 0.049, 0.049], [-0.214, 0.073, 0.071], [-0.178, 0.081, 0.08],
+        [-0.161, 0.065, 0.064], [-0.132, 0.073, 0.076], [-0.045, 0.078, 0.085],
+        [0.011, 0.075, 0.076], [0.047, 0.051, 0.055], [0.057, 0.001, 0.001],
+      ], 16, (p, a, row) => {
+        if (row >= 2 && row <= 4) p.y += Math.sin(a * 2 + row) * 0.013;
+      });
+      const cuff = createOutlinedMesh(new THREE.CylinderGeometry(0.08, 0.073, 0.058, 16), matShirt, outFine);
+      cuff.position.y = -0.227;
+      cuff.rotation.x = 0.08;
+      upperGroup.add(createOutlinedMesh(sleeveGeo, matShirt, outBody), cuff);
+      upperGroup.add(createOutlinedMesh(latheSegment([
+        [0.049, -0.23], [0.051, -0.258], [0.048, -uLen],
+        [0.033, -uLen - 0.031], [0.001, -uLen - 0.042],
+      ]), matSkin, outFine));
 
       const foreGroup = this.bones[`${side}Forearm`];
       const fLen = d.forearmLength;
       const foreGeo = latheSegment([
         [0.001, 0.035],
-        [0.045, 0.015],
-        [0.051, -0.07],
+        [0.048, 0.015],
+        [0.055, -0.065],
         [0.041, -0.19],
         [0.034, -fLen],
         [0.001, -fLen - 0.01],
@@ -418,72 +199,81 @@ export class Humanoid3D {
 
       const handRoot = new THREE.Group();
       handRoot.position.y = -fLen;
-      const fist = createOutlinedMesh(new THREE.DodecahedronGeometry(0.045, 0), matSkin, outFine);
-      fist.scale.set(0.9, 1.15, 1.05);
-      fist.position.set(0, -0.042, 0.008);
-
+      const fist = new THREE.Group();
       const palm = new THREE.Group();
-      const palmBase = createOutlinedMesh(new THREE.BoxGeometry(0.036, 0.088, 0.068), matSkin, outFine);
-      palmBase.position.set(0, -0.045, 0.012);
-      const thumb = createOutlinedMesh(new THREE.BoxGeometry(0.022, 0.042, 0.024), matSkin, outFine);
-      thumb.position.set(0, -0.032, 0.054);
-      thumb.rotation.x = 0.45;
-      palm.add(palmBase, thumb);
-      palm.visible = false;
-
+      const handSide = side === 'left' ? 1 : -1;
+      for (const hand of [palm, fist]) {
+        const closed = hand === fist;
+        const base = createOutlinedMesh(loft([
+          [-0.087, 0.018, 0.04], [-0.072, 0.029, 0.052],
+          [-0.031, 0.033, 0.045], [0.008, 0.031, 0.031],
+        ], 12), matSkin, outFine);
+        const thumb = createOutlinedMesh(new THREE.CapsuleGeometry(0.016, 0.046, 4, 8), matSkin, outFine);
+        thumb.position.set(-handSide * 0.031, -0.048, closed ? 0.019 : 0.049);
+        thumb.rotation.x = closed ? 1 : -0.64;
+        hand.add(base, thumb);
+        for (let i = 0; i < 4; i++) {
+          const len = closed ? 0.03 : [0.047, 0.064, 0.074, 0.064][i];
+          const finger = createOutlinedMesh(new THREE.CapsuleGeometry(closed ? 0.015 : 0.011, len, 3, 6), matSkin, outFine);
+          finger.position.set(-handSide * (closed ? 0.016 : 0), closed ? -0.079 : -0.08 - len * 0.5, (i - 1.5) * 0.025);
+          finger.rotation.set(closed ? 0 : (1.5 - i) * 0.11, 0, handSide * (closed ? -1.14 : -0.1));
+          hand.add(finger);
+        }
+      }
+      palm.rotation.x = -0.48;
       handRoot.add(fist, palm);
       foreGroup.add(handRoot);
       this.hands[side] = { root: handRoot, fist, palm };
     }
 
-    // 5. Legs (Sculpted thighs, calves, knee caps, and leather dress shoes)
+    // Legs (Sculpted thighs, calves, knee caps, and leather dress shoes)
     for (const side of ['left', 'right']) {
       const thighLen = d.thighLength;
-      const thighGeo = latheSegment([
-        [0.001, 0.07],
-        [0.090, 0.04],
-        [0.096, -0.06],
-        [0.084, -0.24],
-        [0.068, -thighLen],
-        [0.001, -thighLen - 0.03],
-      ], 14);
-      this.bones[`${side}Thigh`].add(createOutlinedMesh(thighGeo, matPants, outBody));
+      // Pleated trousers, rounded knee and a small break above the shoe.
+      const thighGeo = loft([
+        [-thighLen - 0.065, 0.002, 0.002], [-thighLen - 0.052, 0.052, 0.052],
+        [-thighLen, 0.073, 0.082, 0.008], [-0.36, 0.078, 0.084],
+        [-0.332, 0.073, 0.08], [-0.22, 0.086, 0.097],
+        [-0.071, 0.095, 0.112], [0.019, 0.091, 0.105], [0.061, 0.066, 0.074], [0.076, 0.001, 0.001],
+      ], 16, (p, a, row) => {
+        if (row === 3 || row === 4) p.y += 0.013 * Math.sin(a * 2);
+      });
+      this.bones[side + 'Thigh'].add(createOutlinedMesh(thighGeo, matPants, outBody));
 
       const shinLen = d.shinLength;
-      const shinGeo = latheSegment([
-        [0.001, 0.05],
-        [0.068, 0.02],
-        [0.076, -0.14],
-        [0.058, -0.32],
-        [0.052, -shinLen + 0.02],
-        [0.001, -shinLen],
-      ], 14);
-      this.bones[`${side}Shin`].add(createOutlinedMesh(shinGeo, matPants, outBody));
+      const shinGeo = loft([
+        [-shinLen - 0.01, 0.063, 0.074], [-shinLen + 0.014, 0.072, 0.078],
+        [-shinLen + 0.04, 0.065, 0.067], [-shinLen + 0.07, 0.074, 0.072],
+        [-0.285, 0.068, 0.068], [-0.121, 0.076, 0.084, -0.008],
+        [-0.057, 0.07, 0.074], [-0.035, 0.076, 0.081],
+        [0.012, 0.07, 0.073], [0.056, 0.04, 0.046], [0.064, 0.002, 0.002],
+      ], 16, (p, a, row) => {
+        if (row === 2 || row === 3 || row === 7) p.y += 0.016 * Math.cos(2 * a + row);
+      });
+      this.bones[side + 'Shin'].add(createOutlinedMesh(shinGeo, matPants, outBody));
 
-      const footGroup = this.bones[`${side}Foot`];
-      const shoeGeo = latheSegment([
-        [0.001, -0.042],
-        [0.043, -0.022],
-        [0.047, 0.045],
-        [0.048, 0.150],
-        [0.036, 0.215],
-        [0.018, 0.242],
-        [0.001, 0.250],
+      const footGroup = this.bones[side + 'Foot'];
+      // Cross sections run heel to toe so the instep meets the trouser cuff.
+      const shoeGeo = loft([
+        [-0.071, 0.001, 0.001, 0.019], [-0.059, 0.046, 0.049, 0.009],
+        [-0.01, 0.055, 0.066, -0.004], [0.047, 0.053, 0.065, -0.001],
+        [0.091, 0.056, 0.044, 0.017], [0.141, 0.063, 0.033, 0.031],
+        [0.193, 0.058, 0.032, 0.033], [0.224, 0.041, 0.022, 0.035], [0.235, 0.001, 0.001, 0.039],
       ], 14);
       shoeGeo.rotateX(Math.PI * 0.5);
       const shoeUpper = createOutlinedMesh(shoeGeo, matShoe, outFine);
-      shoeUpper.scale.set(0.95, 0.62, 1.0);
-      shoeUpper.position.set(0, -0.038, 0);
-      const shoeWelt = createOutlinedMesh(new THREE.CylinderGeometry(0.044, 0.046, 0.018, 12), matBelt, outFine);
-      shoeWelt.scale.set(0.98, 1.0, 2.55);
-      shoeWelt.position.set(0, -0.064, 0.092);
-      const shoeHeel = createOutlinedMesh(new THREE.CylinderGeometry(0.041, 0.039, 0.024, 10), matBelt, outFine);
-      shoeHeel.scale.set(1.0, 1.0, 1.15);
-      shoeHeel.position.set(0, -0.067, -0.004);
+      const shoeWelt = createOutlinedMesh(loft([
+        [-0.078, 0.001, 0.001, 0.08], [-0.078, 0.059, 0.14, 0.08], [-0.057, 0.065, 0.149, 0.08],
+        [-0.052, 0.001, 0.001, 0.08],
+      ], 20, (p, a) => {
+        p.x *= 1.2 - 0.2 * Math.sin(a) ** 2;
+      }), matBelt, outFine);
+      const shoeHeel = createOutlinedMesh(new THREE.CylinderGeometry(0.052, 0.049, 0.023, 12), matBelt, outFine);
+      shoeHeel.position.set(0, -0.068, -0.013);
       footGroup.add(shoeUpper, shoeWelt, shoeHeel);
     }
 
-    // 6. Giant "REJECT" Stamp Prop (attached to rightWrist during stamp special)
+    // Giant "REJECT" Stamp Prop (attached to rightWrist during stamp special)
     this.stampGroup = new THREE.Group();
     const matStampRed = createSlamDunkMaterial({ color: '#cf2a24', shadowColor: '#7a161c', inkColor: pal.ink });
     const handle = createOutlinedMesh(
@@ -502,7 +292,7 @@ export class Humanoid3D {
     this.stampGroup.visible = false;
     this.bones.rightForearm.add(this.stampGroup);
 
-    // 7. 3D Kinetic Strike Ribbon (Inoue tapered sumi-ink & ember-gold slash crescent)
+    // 3D Kinetic Strike Ribbon (Inoue tapered sumi-ink & ember-gold slash crescent)
     this.slashGroup = new THREE.Group();
     const slashMat = new THREE.MeshBasicMaterial({
       color: '#ffea9f',
@@ -533,6 +323,20 @@ export class Humanoid3D {
     this.slashGroup.add(this.slashInk, this.slashOuter, this.slashInner);
     this.slashGroup.visible = false;
     this.root.add(this.slashGroup);
+
+    // The kick leaves two thin brush strokes in the hip-to-heel plane.
+    this.kickTrail = new THREE.Group();
+    for (const [radius, width, span, color] of [
+      [1, 0.048, 1.98, '#ffcd78'], [1.012, 0.019, 1.57, '#fff7dc'], [0.926, 0.011, 1.76, '#ffd595'],
+    ]) {
+      const material = new THREE.MeshBasicMaterial({
+        color, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      });
+      const arc = new THREE.Mesh(buildTaperedCrescent(radius, width, -span, span), material);
+      arc.rotation.z = Math.PI / 2;
+      this.kickTrail.add(arc);
+    }
+    this.root.add(this.kickTrail);
   }
 
   applyPose(pose) {
@@ -543,7 +347,7 @@ export class Humanoid3D {
     const jointForBody = {
       pelvis: 'pelvis',
       chest: 'pelvis',
-      head: 'chest',
+      head: 'head',
       leftThigh: 'leftHip',
       leftShin: 'leftKnee',
       leftFoot: 'leftAnkle',
@@ -562,12 +366,7 @@ export class Humanoid3D {
       const q = o[bodyName];
       if (!group || !p || !q) continue;
 
-      if (bodyName === 'head') {
-        // Head mesh origin is centered at skull center while joint pose.joints.head is skull center.
-        group.position.set(j.head.x, j.head.y, j.head.z);
-      } else {
-        group.position.set(p.x, p.y, p.z);
-      }
+      group.position.copy(p);
       group.quaternion.set(q.x, q.y, q.z, q.w);
     }
 
@@ -576,10 +375,7 @@ export class Humanoid3D {
     this.tieUpper.rotation.set(-(pose.tiePitch || 0) * deg, 0, (pose.tieRoll || 0) * deg);
     this.tieLower.rotation.set(-(pose.tiePitch || 0) * 0.65 * deg, 0, (pose.tieRoll || 0) * 0.55 * deg);
 
-    // Glasses slip/pop on big impacts.
-    const pop = pose.glassesPop || 0;
-    this.glassesGroup.position.set(0, 0.026 + pop * 0.16, 0.105 + pop * 0.14);
-    this.glassesGroup.rotation.set(-pop * 0.38, 0, pop * 0.14);
+    this.updateHead(pose.expression || 'guard', !!pose.blink, pose.glassesPop || 0);
 
     // Hand shapes & punch/blast scale.
     for (const side of ['left', 'right']) {
@@ -589,16 +385,6 @@ export class Humanoid3D {
       h.fist.visible = !open;
       h.palm.visible = !!open;
       h.root.scale.setScalar(sc);
-    }
-
-    // Face expression texture update only when changed.
-    const expr = pose.expression || 'guard';
-    const blink = !!pose.blink;
-    if (expr !== this.lastExpression || blink !== this.lastBlink) {
-      drawInoueFaceTexture(this.faceCanvas, expr, blink);
-      this.faceTex.needsUpdate = true;
-      this.lastExpression = expr;
-      this.lastBlink = blink;
     }
 
     // Giant Stamp prop on right wrist.
@@ -614,16 +400,25 @@ export class Humanoid3D {
     // 3D tapered kinetic slash trails aligned to active strike limb.
     const action = pose.action;
     const t = pose.t || 0;
+    const trail = this.kickTrail;
+    const hook = action === 'hookKick';
+    const sweepTime = hook ? t - 0.06 : t;
+    trail.visible = (action === 'kick' || hook) && sweepTime > 0.29 && sweepTime < 0.54;
+    if (trail.visible) {
+      const hip = hook ? j.rightHip : j.leftHip;
+      const heel = hook ? j.rightAnkle : j.leftAnkle;
+      const x = heel.x - hip.x, y = heel.y - hip.y, z = heel.z - hip.z;
+      trail.position.copy(hip);
+      trail.rotation.set(-Math.atan2(y, Math.hypot(x, z)) + 0.05, Math.atan2(x, z), hook ? 0.74 : 0, 'YXZ');
+      trail.scale.setScalar(Math.hypot(x, y, z) * 1.04);
+      const opacity = Math.min(1, (sweepTime - 0.29) / 0.06, (0.54 - sweepTime) / 0.12);
+      for (const arc of trail.children) arc.material.opacity = opacity;
+    }
     if (action === 'punch' && t > 0.20 && t < 0.46) {
       this.slashGroup.visible = true;
       this.slashGroup.position.set(j.chest.x, j.rightWrist.y, j.chest.z + 0.12);
       this.slashGroup.rotation.set(-0.18, -0.15, 0.24);
       this.slashGroup.scale.set(0.84, 1.0, 0.95);
-    } else if (action === 'kick' && t > 0.24 && t < 0.54) {
-      this.slashGroup.visible = true;
-      this.slashGroup.position.set(j.pelvis.x, j.pelvis.y + 0.18, j.pelvis.z + 0.12);
-      this.slashGroup.rotation.set(0.28, -0.22, -1.16);
-      this.slashGroup.scale.set(1.08, 1.0, 1.12);
     } else if (action === 'stamp' && t > 0.42 && t < 0.62) {
       this.slashGroup.visible = true;
       this.slashGroup.position.set(0.05, 1.05, 0.14);

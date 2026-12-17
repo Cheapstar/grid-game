@@ -5,7 +5,7 @@ import { STAGE_DEPTH } from './character/rig.js';
 import { drawCrate, drawDummy } from './props.js';
 import { project, elevation, px, ledges, bag, start, cooldown } from './game.js';
 import { street } from './street.js';
-import { marker, burst, paperwork, ellipse } from './effects.js';
+import { marker, footContact, burst, paperwork, ellipse } from './effects.js';
 
 function sprite(scene, width, height, baseline, density = 2, anchor = 0.5) {
   const surface = document.createElement('canvas');
@@ -84,13 +84,27 @@ export async function createView(host) {
   let resized = true;
   new ResizeObserver(() => { resized = true; }).observe(host);
 
-  // Offscreen 3D character render target aligned cleanly to the Neon Alley isometric camera.
+  // Keep the alley azimuth but lower the character camera to show the face
+  // and separate the limbs in a stride, as in the worker study.
+  const pitch = THREE.MathUtils.degToRad(26);
+  const modelScale = 1.22;
+  // Pixel offset from the player's origin in the character camera.
+  function characterOffset({ x, y, z }, yaw, floor = false) {
+    const angle = yaw - Math.PI / 4;
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    const scale = px * modelScale;
+    return {
+      x: (cos * x + sin * z) * scale,
+      y: ((cos * z - sin * x) * Math.sin(pitch) - (floor ? 0 : y * Math.cos(pitch))) * scale,
+    };
+  }
+
   const charScene = new THREE.Scene();
   const charCamera = new THREE.OrthographicCamera(-2.25, 2.25, 2.9, -0.85, 0.1, 30);
   const camBack = {
-    x: STAGE_DEPTH.x * elevation * 10,
-    y: (2 / 3) * 10,
-    z: STAGE_DEPTH.z * elevation * 10,
+    x: STAGE_DEPTH.x * Math.cos(pitch) * 10,
+    y: Math.sin(pitch) * 10,
+    z: STAGE_DEPTH.z * Math.cos(pitch) * 10,
   };
   charCamera.position.set(camBack.x, camBack.y, camBack.z);
   charCamera.up.set(0, 1, 0);
@@ -185,9 +199,6 @@ export async function createView(host) {
     if (humanoid && currentCharId === character.id) return;
     if (humanoid) charScene.remove(humanoid.root);
     humanoid = new Humanoid3D(character.profile);
-    // Uniform 1.28x scale aligns 1.82m realistic human height to ~141px beside the punching bag.
-    humanoid.root.scale.setScalar(1.28);
-    rigOverlay.group.scale.setScalar(1.28);
     charScene.add(humanoid.root);
     currentCharId = character.id;
   }
@@ -227,7 +238,20 @@ export async function createView(host) {
       c.scale(1, 0.29);
       ellipse(c, -4, 0, 72, 67, grad);
       c.restore();
+      c.save();
       marker(c, game, support ? 0.78 : 1);
+      c.restore();
+      if (game.grounded && !game.ragdoll) {
+        const onFloor = point => characterOffset(point, game.displayYaw, true);
+        for (const side of ['left', 'right']) {
+          const ankle = game.skeleton.joints[side + 'Ankle'];
+          const toe = game.skeleton.joints[side + 'Toe'];
+          const phase = (game.stride / (2 * Math.PI) + (side === 'left' ? 0 : 0.5)) % 1;
+          const height = game.character.profile.dimensions.ankleHeight;
+          const clearance = Math.min(ankle.y - height, toe.y - height * 0.6);
+          footContact(c, onFloor(ankle), onFloor(toe), clearance, game.mode === 'run' && !support ? phase : 1);
+        }
+      }
     });
 
     if (lastHit !== game.hit) {
@@ -257,10 +281,11 @@ export async function createView(host) {
     if (lastTime !== game.time || game.time === 0 || lastRigVisible !== showRig) {
       const squash = Math.sin(game.landing * Math.PI) * 0.055;
       humanoid.root.rotation.y = game.displayYaw;
-      humanoid.root.scale.set(1.28 * (1 + squash * 0.35), 1.28 * (1 - squash), 1.28 * (1 + squash * 0.35));
+      humanoid.root.scale.set(modelScale * (1 + squash * 0.35), modelScale * (1 - squash), modelScale * (1 + squash * 0.35));
       humanoid.applyPose(game.skeleton);
 
       rigOverlay.group.rotation.y = game.displayYaw;
+      rigOverlay.group.scale.copy(humanoid.root.scale);
       rigOverlay.update(game.skeleton, {
         visible: showRig,
         ragdoll: game.ragdoll,
@@ -288,7 +313,7 @@ export async function createView(host) {
       reflectionUniforms.uAlpha.value = 0.24 * (1 - under / 90);
     }
 
-    nameplate.place({ x: p.x, y: p.y - (game.mode === 'slide' ? 94 : 158) }, 2010);
+    nameplate.place({ x: p.x, y: p.y - (game.mode === 'slide' ? 105 : 166) }, 2010);
     nameplate.mesh.visible = !game.move?.power && !game.ragdoll && game.grounded;
     const ready = Math.floor((1 - game.recharge / cooldown) * 5);
     if (ready !== lastCharge || !lastTime) {
@@ -322,7 +347,14 @@ export async function createView(host) {
     impact.mesh.visible = game.hit > 0;
     if (impact.mesh.visible) {
       const stamp = game.impactMove === 'stamp';
-      impact.place({ x: targetPos.x - game.impactDir * (stamp ? 0 : 24), y: targetPos.y - (stamp ? 35 : 96) }, 1991);
+      if (game.impactMove === 'kick' && game.kickContact) {
+        const { origin, yaw, point } = game.kickContact;
+        const base = project(origin);
+        const offset = characterOffset(point, yaw);
+        impact.place({ x: base.x + offset.x, y: base.y + offset.y }, 1991);
+      } else {
+        impact.place({ x: targetPos.x - game.impactDir * (stamp ? 0 : 24), y: targetPos.y - (stamp ? 35 : 96) }, 1991);
+      }
       impact.draw(c => burst(c, game));
     }
     blast.mesh.visible = game.mode === 'special';

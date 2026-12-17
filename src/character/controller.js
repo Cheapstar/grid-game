@@ -86,6 +86,7 @@ export class CharacterController {
       power: 1,
       impactDir: 1,
       impactMove: '',
+      kickContact: null,
       recharge: 0,
       landing: 0,
       hint: '',
@@ -228,7 +229,7 @@ export class CharacterController {
     });
   }
 
-  trigger(name) {
+  trigger(name, variant = null) {
     if (this.ragdollSim.active) {
       if (this.ragdollSim.age >= 0.45 && !this.ragdollSim.recovering) {
         this.ragdollSim.beginRecovery();
@@ -238,7 +239,8 @@ export class CharacterController {
 
     const mv = this.profile.movement;
     if (this.move) {
-      if (this.t > mv.queueWindow) this.queued = name;
+      const combo = this.move.followUp && this.move.name === name && this.move.struck;
+      if (combo || this.t > mv.queueWindow) this.queued = name;
       return;
     }
     if (!this.grounded) return;
@@ -286,7 +288,7 @@ export class CharacterController {
       }
     }
 
-    this.move = { name, ...def, target, brace, age: 0 };
+    this.move = { name, ...def, ...variant, target, brace, age: 0 };
     this.t = 0;
     this.mode = name;
     this.effect(name);
@@ -393,7 +395,9 @@ export class CharacterController {
       this.vx = ux;
       this.vz = uz;
     } else if (m?.brace && !m.struck) {
-      const remaining = Math.max(dt, m.contact * m.duration - m.age);
+      // Finish the approach before the worker pivots on the support leg.
+      const plant = m.plant ?? m.contact;
+      const remaining = Math.max(dt, plant * m.duration - m.age);
       ux = (m.brace.x - this.pos.x) / remaining;
       uz = (m.brace.z - this.pos.z) / remaining;
       this.vx = ux;
@@ -480,7 +484,8 @@ export class CharacterController {
       if (this.queued) {
         const name = this.queued;
         this.queued = null;
-        this.trigger(name);
+        const followUp = name === m.name && !m.clip ? m.followUp : null;
+        this.trigger(name, followUp);
       }
     }
 
@@ -494,7 +499,7 @@ export class CharacterController {
     }
 
     this.skeleton = this.animator.update(dt, {
-      action: this.mode,
+      action: this.move?.clip || this.mode,
       t: this.t,
       time: this.time,
       stride: this.stride,
@@ -505,5 +510,17 @@ export class CharacterController {
       accelLateral,
       turnBank: this.turnBank,
     });
+
+    // Store the exact contact frame even if a render skips across hit stop.
+    if (m?.strikeFoot && m.struck && this.hit === 1) {
+      const ankle = this.skeleton.joints[m.strikeFoot + 'Ankle'];
+      const toe = this.skeleton.joints[m.strikeFoot + 'Toe'];
+      const point = m.heelFirst ? ankle : {
+        x: (ankle.x + toe.x) / 2,
+        y: (ankle.y + toe.y) / 2,
+        z: (ankle.z + toe.z) / 2,
+      };
+      this.kickContact = { origin: this.pos, yaw: this.yaw, point };
+    }
   }
 }

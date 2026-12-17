@@ -157,7 +157,7 @@ export const DEFAULT_MOVEMENT = Object.freeze({
   dropTravel: 0.36,
   launchDelay: 0.09,
   walkStrideScale: 4.3,
-  runStrideScale: 3.4,
+  runStrideScale: 2.55,
   maxVaultReach: 3.65,
   queueWindow: 0.45,
   cooldown: 2.8,
@@ -330,7 +330,17 @@ export function solveTwoBoneIK3D(root, target, len1, len2, poleDir) {
   if (pLen > 1e-4) {
     px /= pLen; py /= pLen; pz /= pLen;
   } else {
-    px = 0; py = 0; pz = 1;
+    // A collinear pole leaves the bend plane undefined. Pick a unit vector
+    // perpendicular to the limb so a straight-ahead kick keeps its length.
+    const horizontal = Math.hypot(dir.x, dir.z);
+    if (horizontal > 1e-4) {
+      px = -dir.x * dir.y / horizontal;
+      py = horizontal;
+      pz = -dir.z * dir.y / horizontal;
+    } else {
+      const length = Math.hypot(dir.y, dir.z);
+      px = 0; py = dir.z / length; pz = -dir.y / length;
+    }
   }
 
   const cosA = Math.max(-1, Math.min(1, (len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist)));
@@ -347,7 +357,7 @@ export function solveTwoBoneIK3D(root, target, len1, len2, poleDir) {
 // Pose descriptor uses degrees: { pelvisPos, pelvisRot, spineRot, headRot,
 //   leftUpperArmRot, leftForearmBend, rightUpperArmRot, rightForearmBend,
 //   leftThighRot, leftKneeBend, leftFootRot, rightThighRot, rightKneeBend, rightFootRot, ... }
-// Plus optional 3D IK targets { leftFootTarget, rightFootTarget, leftHandTarget, rightHandTarget }!
+// IK foot targets and optional knee poles are specified in character-facing space.
 export function pose3DToSkeleton(pose, profile, extras = {}) {
   const d = profile.dimensions;
   const pPos = pose.pelvisPos || [0, 0.92, 0];
@@ -381,14 +391,16 @@ export function pose3DToSkeleton(pose, profile, extras = {}) {
   const leftShoulder = addOffset(chest, qChest, { x: d.shoulderHalfSpan, y: -0.02, z: 0 });
   const rightShoulder = addOffset(chest, qChest, { x: -d.shoulderHalfSpan, y: -0.02, z: 0 });
 
-  // Solve legs (resting along -Y, knee bends backward around +X in anatomical frame -> bend < 0 curls shin back).
+  // Positive knee flexion curls the shin back around local +X.
   const solveLeg = (side, hipJoint) => {
     const target = pose[`${side}FootTarget`];
     const footRotEuler = pose[`${side}FootRot`] || [0, 0, 0];
     let kneeJoint, ankleJoint, qThigh, qShin;
     if (target) {
-      const poleLocal = pose[`${side}KneePole`] || [side === 'left' ? 0.15 : -0.15, 0.1, 1];
-      const poleWorld = rotateVec(qPelvis, { x: poleLocal[0], y: poleLocal[1], z: poleLocal[2] });
+      const pole = pose[`${side}KneePole`];
+      const poleWorld = pole
+        ? { x: pole[0], y: pole[1], z: pole[2] }
+        : rotateVec(qPelvis, { x: side === 'left' ? 0.15 : -0.15, y: 0.1, z: 1 });
       const ik = solveTwoBoneIK3D(
         hipJoint,
         { x: target[0], y: target[1], z: target[2] },
@@ -419,7 +431,10 @@ export function pose3DToSkeleton(pose, profile, extras = {}) {
       kneeJoint = addOffset(hipJoint, qThigh, { x: 0, y: -d.thighLength, z: 0 });
       ankleJoint = addOffset(kneeJoint, qShin, { x: 0, y: -d.shinLength, z: 0 });
     }
-    const qFoot = mulQuat(qShin, eulerDegToQuat(...footRotEuler));
+    // An IK shoe is oriented in the same facing space as its ankle target.
+    // FK clips instead specify an ankle angle relative to the shin.
+    const rotation = eulerDegToQuat(...footRotEuler);
+    const qFoot = target ? rotation : mulQuat(qShin, rotation);
     const toeJoint = addOffset(ankleJoint, qFoot, { x: 0, y: -d.ankleHeight * 0.4, z: d.footLength });
     return { kneeJoint, ankleJoint, toeJoint, qThigh, qShin, qFoot };
   };

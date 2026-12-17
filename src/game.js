@@ -104,8 +104,9 @@ const arena = {
       const yaw = Math.atan2(dx, dz);
       const nx = dx / (dist || 1);
       const nz = dz / (dist || 1);
-      const idealDist = 1.42;
-      const brace = dist < idealDist || name === 'stamp'
+      // Close the gap during the kick load so the extended shoe meets the bag.
+      const idealDist = name === 'kick' ? 1.51 : 1.42;
+      const brace = dist < idealDist || name === 'stamp' || name === 'kick'
         ? { x: bag.x - nx * idealDist, z: bag.z - nz * idealDist }
         : null;
       return { yaw, brace };
@@ -119,6 +120,7 @@ const arena = {
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05 || dist > (special ? 5.1 : 2.25) || pos.y > 0.35) return false;
     const align = (dx / dist) * Math.sin(yaw) + (dz / dist) * Math.cos(yaw);
+    if (name === 'kick') return dist < 1.63 && align > 0.94;
     return align > 0.35;
   },
 };
@@ -152,6 +154,7 @@ export class Game {
   get power() { return this.player.power; }
   get impactDir() { return this.player.impactDir; }
   get impactMove() { return this.player.impactMove; }
+  get kickContact() { return this.player.kickContact; }
   get recharge() { return this.player.recharge; }
   get landing() { return this.player.landing; }
   get hint() { return this.player.hint; }

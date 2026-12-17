@@ -143,6 +143,7 @@ function start(game, view) {
     position: game.pos,
     screen: project(game.pos),
     action: game.move?.name || '',
+    clip: game.move?.clip || game.mode,
     mode: game.mode,
     t: game.t,
     facing: game.dir,

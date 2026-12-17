@@ -1,3 +1,4 @@
+import { run, walk } from './locomotion.js';
 import {
   blendSkeletonPoses3D,
   pose3DToSkeleton,
@@ -5,6 +6,9 @@ import {
 
 const bell = t => Math.sin(Math.PI * t);
 const pulse = (t, a, b) => (t > a && t < b ? bell((t - a) / (b - a)) : 0);
+
+const hasLegTargets = pose =>
+  pose.leftFootTarget && pose.leftKneePole && pose.rightFootTarget && pose.rightKneePole;
 
 function evalClip3D(clip, t, profile, extras) {
   const i = clip.findIndex(key => t <= key[0]);
@@ -15,6 +19,23 @@ function evalClip3D(clip, t, profile, extras) {
   const span = Math.max(1e-5, end - start);
   const x = Math.max(0, Math.min(1, (t - start) / span));
   const u = x * x * (3 - 2 * x);
+  // Interpolate targets before solving planted limbs. Blending solved knees
+  // and ankles independently shortens the leg during a fast kick.
+  // With implicit knee poles or mixed IK/FK, keep the skeleton cross-fade.
+  if (hasLegTargets(a) && hasLegTargets(b)) {
+    const pose = {};
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const av = a[key], bv = b[key];
+      if (Array.isArray(av) || Array.isArray(bv)) {
+        pose[key] = (av || bv).map((_, j) => (av?.[j] ?? 0) * (1 - u) + (bv?.[j] ?? 0) * u);
+      } else if (typeof av === 'number' || typeof bv === 'number') {
+        pose[key] = (av ?? 0) * (1 - u) + (bv ?? 0) * u;
+      } else {
+        pose[key] = u < 0.5 ? av : bv;
+      }
+    }
+    return pose3DToSkeleton(pose, profile, extras);
+  }
   const skelA = pose3DToSkeleton(a, profile, extras);
   const skelB = pose3DToSkeleton(b, profile, extras);
   const blended = blendSkeletonPoses3D(skelA, skelB, u);
@@ -42,6 +63,7 @@ export class CharacterAnimator {
     this.tieRoll = 0;
     this.tieRollVel = 0;
     this.glassesSpring = 0;
+    this.effectiveGlassesPop = 0;
     this.glassesVel = 0;
     this.squashSpring = 0;
     this.squashVel = 0;
@@ -80,7 +102,7 @@ export class CharacterAnimator {
 
     // 1. 3D Crimson Tie pendulum (pitch trails backward during sprint/acceleration, roll banks on turns).
     const targetPitch = action === 'run'
-      ? 36 + Math.min(26, speed * 4)
+      ? 18 + Math.min(14, speed * 2.4)
       : action === 'walk'
         ? 12 + speed * 2
         : 4;
@@ -122,7 +144,8 @@ export class CharacterAnimator {
 
     const punchPulse = action === 'punch' ? pulse(t, 0.22, 0.48) : 0;
     const blastPulse = action === 'special' ? pulse(t, 0.44, 0.72) : 0;
-    const kickPulse = action === 'kick' ? pulse(t, 0.26, 0.50) : 0;
+    const kickPulse = action === 'hookKick' ? pulse(t, 0.35, 0.62)
+      : action === 'kick' ? pulse(t, 0.29, 0.56) : 0;
     const shout = kickPulse || blastPulse || (action === 'stamp' && t > 0.44 && t < 0.66);
     const blink = (time % 4.7) > 4.58;
     const expression = shout ? 'yell' : (punchPulse || action === 'run') ? 'grit' : 'guard';
@@ -169,63 +192,14 @@ export class CharacterAnimator {
       return pose3DToSkeleton(falling, this.profile, { ...extras, tiePitch: this.tiePitch });
     }
 
-    if (action === 'run' || action === 'walk') {
-      const run = action === 'run';
-      const mv = this.profile.movement;
-      const runFactor = run
-        ? Math.max(0.45, Math.min(1.08, speed / mv.runSpeed))
-        : Math.max(0.3, Math.min(0.65, (speed / mv.walkSpeed) * 0.55));
-
-      const strideZ = 0.28 + 0.24 * runFactor;
-      const liftY = 0.14 + 0.24 * runFactor;
-      const bob = Math.cos(2 * stride);
-      const pelvisY = (0.91 - 0.06 * runFactor) - (0.02 + 0.025 * runFactor) * bob + this.squashSpring * 0.5;
-
-      const footCycle = (phase, sideSign) => {
-        const s = Math.sin(stride + phase);
-        const c = Math.cos(stride + phase);
-        const lift = Math.max(0, c);
-        const z = strideZ * s - (0.06 + 0.10 * runFactor) * lift;
-        const y = 0.085 + liftY * lift;
-        return {
-          target: [sideSign * 0.105, y, z],
-          footRot: [lift * (38 + 24 * runFactor) - Math.max(0, s) * 16, 0, 0],
-        };
-      };
-
-      const leftFoot = footCycle(0, 1);
-      const rightFoot = footCycle(Math.PI, -1);
-      const swing = Math.sin(stride);
-
-      const spineTwist = swing * (run ? 16 : 8);
-      const pelvisTwist = -swing * (run ? 10 : 5);
-      const bankDeg = Math.max(-18, Math.min(18, turnBank * 18));
-
-      const pose = {
-        pelvisPos: [0, pelvisY, 0],
-        pelvisRot: [run ? 6 + 6 * runFactor : 3, pelvisTwist, bankDeg],
-        spineRot: [run ? 10 + 14 * runFactor : 6, spineTwist, bankDeg * 0.5],
-        headRot: [run ? -8 - 6 * runFactor : -4, -spineTwist * 0.7, -bankDeg * 0.6],
-        leftFootTarget: leftFoot.target,
-        leftFootRot: leftFoot.footRot,
-        rightFootTarget: rightFoot.target,
-        rightFootRot: rightFoot.footRot,
-        leftUpperArmRot: run
-          ? [-24 - 46 * swing, -8, 12]
-          : [-36 - 10 * swing, -14, 10],
-        leftElbowBend: run ? 95 + 16 * swing : 82,
-        rightUpperArmRot: run
-          ? [-24 + 46 * swing, 8, -12]
-          : [-32 + 12 * swing, 16, -10],
-        rightElbowBend: run ? 95 - 16 * swing : 88,
-        leftHandOpen: !run,
-        rightHandOpen: false,
-      };
-
+    if (action === 'walk' || action === 'run') {
+      const gait = action === 'run' ? run : walk;
+      const pose = gait({ stride, speed, turnBank }, this.profile);
+      pose.pelvisPos[1] += this.squashSpring * 0.5;
       return pose3DToSkeleton(pose, this.profile, {
         ...extras,
-        tiePitch: this.tiePitch,
-        tieRoll: this.tieRoll,
+        tiePitch: this.tiePitch + pose.tiePitch,
+        tieRoll: this.tieRoll + pose.tieRoll,
       });
     }
 
@@ -287,11 +261,8 @@ export class CharacterAnimator {
     if (action !== this.lastAction) {
       const wasClip = !!this.clips[this.lastAction];
       const isClip = !!this.clips[action];
-      if (!isClip && !wasClip) {
-        this.startTransition(this.currentPose, 0.11);
-      } else if (wasClip && !isClip) {
-        this.startTransition(this.currentPose, 0.08);
-      }
+      if (!isClip) this.startTransition(this.currentPose, wasClip ? 0.08 : 0.11);
+      else if (!wasClip) this.startTransition(this.currentPose, 0.06);
       this.lastAction = action;
     }
 

@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
+import './motion.mjs';
 
 const server = await createServer({ server:{ host:'127.0.0.1', port:0 }, logLevel:'error' });
 await server.listen();
@@ -99,13 +100,43 @@ try {
   await press('j');
   await advance(750);
   assert.equal((await state()).hits,4,'out-of-range strike misses');
+  await press('k');
+  await advance(820);
+  assert.equal((await state()).hits,4,'out-of-range kick misses');
 
+  // Check the two distinct K clips, including hit stop, buffering and return.
+  await reset();
+  await press('k');
+  await advance(183);
+  const chamber = await state();
+  assert.equal(chamber.hits, 0, 'chamber does not hit');
+  await capture('kick-chamber');
+  await advance(101);
+  const impact = await state();
+  assert.equal(impact.hits, 1, 'first kick reaches the bag');
+  assert.ok(Math.abs(impact.screen.x - chamber.screen.x) < 1, 'support stays put during extension');
+  await press('k');
+  await advance(910);
+  assert.equal((await state()).clip, 'hookKick', 'second K queues the turning kick');
+  assert.equal((await state()).hits, 1);
+  await capture('turning-kick');
+  await advance(65);
+  assert.equal((await state()).hits, 2, 'hook lands once');
+  await advance(670);
+  assert.equal((await state()).mode, 'idle');
+  assert.equal((await state()).hits, 2);
   await reset();
   assert.equal((await state()).hits,0);
   await trigger('slide');
   await advance(293);
   assert.ok((await state()).screen.x>initial.screen.x+40);
   await capture('slide');
+  await reset();
+  await page.keyboard.down('Shift');
+  await hold('a', 234);
+  assert.equal((await state()).mode, 'run');
+  await capture('run');
+  await page.keyboard.up('Shift');
   await reset();
   await hold('s',300);
   const walk = (await state()).screen.y-initial.screen.y;
@@ -209,7 +240,7 @@ try {
     return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
   })));
   assert.deepEqual(errors,[]);
-  console.log('Passed desktop play, parkour routes, combat, misses, controls and pause. Captures in test-results/.');
+  console.log('Passed motion checks, desktop play, parkour, combat, kick combo, misses, ragdoll, controls and pause. Captures in test-results/.');
 } finally {
   await browser?.close();
   await server.close();

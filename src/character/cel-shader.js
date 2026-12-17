@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 
 const CEL_VERTEX = /* glsl */ `
-  varying vec3 vWorldNormal;
-  varying vec3 vWorldPos;
+  varying vec3 vViewNormal;
   varying vec2 vUv;
   void main() {
     vUv = uv;
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vViewNormal = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -29,8 +27,7 @@ const CEL_FRAGMENT = /* glsl */ `
   uniform float uUseMap;
   uniform sampler2D uMap;
 
-  varying vec3 vWorldNormal;
-  varying vec3 vWorldPos;
+  varying vec3 vViewNormal;
   varying vec2 vUv;
 
   float hash12(vec2 p) {
@@ -40,8 +37,8 @@ const CEL_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 N = normalize(vWorldNormal);
-    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 N = normalize(vViewNormal);
+    vec3 V = vec3(0.0, 0.0, 1.0);
     vec3 L = normalize(uLightDir);
     float ndotl = dot(N, L);
 
@@ -53,8 +50,8 @@ const CEL_FRAGMENT = /* glsl */ `
     }
 
     // Stepped 2-tone + deep core cel shading.
-    float cel = smoothstep(uThreshold - 0.04, uThreshold + 0.04, ndotl);
-    float core = smoothstep(uThreshold - 0.36, uThreshold - 0.28, ndotl);
+    float cel = smoothstep(uThreshold - 0.085, uThreshold + 0.085, ndotl);
+    float core = smoothstep(uThreshold - 0.55, uThreshold - 0.32, ndotl);
 
     // Paper grit & crisp G-pen diagonal cross-hatching inside shadow regions.
     vec2 sc = gl_FragCoord.xy;
@@ -72,14 +69,17 @@ const CEL_FRAGMENT = /* glsl */ `
     float hatchAmt = uHatchStrength * ((1.0 - cel) * hatchPrimary * 0.38 + (1.0 - core) * hatchCross * 0.34);
     shadow = mix(shadow, uInkColor, clamp(hatchAmt, 0.0, 0.68));
 
-    vec3 col = mix(shadow, baseCol * (1.0 + grain * 0.04), cel);
+    // Keep the inked shadow cut and model curved forms within each band.
+    vec3 col = mix(shadow, baseCol, cel) * (0.85 + 0.22 * ndotl + grain * 0.025);
+    float sheen = max(dot(N, normalize(L + V)), 0.0);
+    col += vec3(1.0, 0.84, 0.7) * (0.018 * pow(sheen, 12.0) + 0.024 * smoothstep(0.965, 0.99, sheen));
 
     // Crisp rim light accents separating dark silhouette from Neon Alley rain.
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-    float warmMask = smoothstep(0.10, 0.62, max(dot(N, normalize(vec3(-0.45, 0.75, 0.48))), 0.0));
-    float coolMask = smoothstep(0.12, 0.62, max(dot(N, normalize(vec3(0.65, -0.10, -0.50))), 0.0));
-    col += uWarmRimColor * fresnel * warmMask * 0.46;
-    col += uCoolRimColor * fresnel * coolMask * 0.42;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+    float warmMask = smoothstep(0.10, 0.62, max(dot(N, normalize(vec3(-0.68, 0.72, 0.16))), 0.0));
+    float coolMask = smoothstep(0.12, 0.62, max(dot(N, normalize(vec3(0.85, -0.28, -0.2))), 0.0));
+    col += uWarmRimColor * fresnel * warmMask * 0.35;
+    col += uCoolRimColor * fresnel * coolMask * 0.23;
 
     // Preserve pure dark ink drawn directly into texture map (eyes, brows, seams).
     if (uUseMap > 0.5 && tex.a > 0.5 && max(tex.r, max(tex.g, tex.b)) < 0.16) {
@@ -95,8 +95,9 @@ const OUTLINE_VERTEX = /* glsl */ `
   uniform float uThickness;
   void main() {
     vec3 n = length(aSmoothNormal) > 0.01 ? normalize(aSmoothNormal) : normalize(normal);
-    vec3 displaced = position + n * uThickness;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+    vec4 p = modelViewMatrix * vec4(position, 1.0);
+    p.xyz += normalize(normalMatrix * n) * uThickness * length(modelMatrix[1].xyz);
+    gl_Position = projectionMatrix * p;
   }
 `;
 
@@ -147,20 +148,20 @@ export function createSlamDunkMaterial({
   inkColor = '#140d12',
   warmRim = '#ff8a47',
   coolRim = '#68e8ff',
-  threshold = -0.05,
+  threshold = 0.27,
   hatchStrength = 0.68,
   map = null,
 }) {
   const base = new THREE.Color(color);
   const shad = shadowColor ? new THREE.Color(shadowColor) : base.clone().multiplyScalar(0.72);
-  const deep = deepShadowColor ? new THREE.Color(deepShadowColor) : base.clone().multiplyScalar(0.48);
+  const deep = deepShadowColor ? new THREE.Color(deepShadowColor) : shad.clone().multiplyScalar(0.58);
   return new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: base },
       uShadowColor: { value: shad },
       uDeepShadowColor: { value: deep },
       // Key light from upper screen-left & camera-front so front faces read cleanly with crisp cel shadows.
-      uLightDir: { value: new THREE.Vector3(-0.08, 0.70, 0.71).normalize() },
+      uLightDir: { value: new THREE.Vector3(-0.48, 0.74, 0.56).normalize() },
       uWarmRimColor: { value: new THREE.Color(warmRim) },
       uCoolRimColor: { value: new THREE.Color(coolRim) },
       uInkColor: { value: new THREE.Color(inkColor) },

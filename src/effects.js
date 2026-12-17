@@ -42,7 +42,7 @@ export function marker(c, game, scale) {
     c.ellipse(0,0,64,24,0,a,a+.23);
     c.stroke();
   }
-  if (game.landing > 0 || game.mode === 'slide' || game.mode === 'run') {
+  if (game.landing > 0 || game.mode === 'slide') {
     const motion = game.landing || 1-(game.time*4)%1;
     c.globalAlpha = motion*.85;
     for (let i = 0; i < 16; i++) {
@@ -54,6 +54,38 @@ export function marker(c, game, scale) {
     }
     ellipse(c,0,1,20+(1-motion)*58,7+(1-motion)*24,'#99edff',1.3);
   }
+}
+
+// Contact shadows and small puddle splashes follow the actual projected
+// shoe, including the roll onto the toe just before takeoff.
+export function footContact(c, heel, toe, clearance, phase) {
+  const weight = clamp(1 - clearance / 0.16);
+  if (!weight) return;
+  const x = heel.x * 0.6 + toe.x * 0.4;
+  const y = heel.y * 0.6 + toe.y * 0.4;
+  c.save();
+  c.translate(x, y);
+  c.save();
+  c.rotate(Math.atan2(toe.y - heel.y, toe.x - heel.x));
+  c.scale(0.6 + Math.hypot(toe.x - heel.x, toe.y - heel.y) / 40, 0.35);
+  c.globalAlpha = weight;
+  const shade = c.createRadialGradient(0, 0, 1, 0, 0, 21);
+  shade.addColorStop(0, '#02060a');
+  shade.addColorStop(0.5, '#02060ac4');
+  shade.addColorStop(1, '#02060a00');
+  ellipse(c, 0, 0, 21, 21, shade);
+  c.restore();
+  if (phase < 0.32) {
+    const t = phase / 0.32;
+    c.globalAlpha = weight * (1 - t) * 0.9;
+    ellipse(c, 0, 1, 8 + 29 * t, 2 + 9 * t, '#b2ecf7', 1.2);
+    for (let i = 0; i < 10; i++) {
+      const dx = (i % 2 ? 1 : -1) * (5 + t * (14 + i * 2));
+      const dy = -Math.sin(t * Math.PI) * (5 + i % 4 * 6);
+      ellipse(c, dx, dy, 1 + i % 2, 1.1, '#dcfaff');
+    }
+  }
+  c.restore();
 }
 
 export function burst(c, game) {
