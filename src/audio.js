@@ -86,6 +86,10 @@ export class Sound {
         layer('air', 1350, 410, .2, .52);
         layer('air', 4500, 2300, .12, .31, .008, .045);
         break;
+      case 'slip':
+        layer('sine', 400, 950, .15, .036, .012, .21);
+        layer('air', 3000, 810, .26, .39, .018, .14);
+        break;
       case 'slide':
         layer('air', 2700, 360, .59, .53, .055);
         layer('air', 5000, 1500, .46, .26, .14);

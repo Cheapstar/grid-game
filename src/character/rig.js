@@ -18,47 +18,8 @@ export const STAGE_QUAT = Object.freeze({
   w: Math.cos(Math.PI / 8),
 });
 
-// Fixed canonical 3D skeleton topology shared by every character.
-// Anatomical local space: +Z forward (facing), +Y up, +X character left, -X character right.
-export const RIG_JOINTS = Object.freeze([
-  'pelvis',
-  'chest',
-  'head',
-  'leftShoulder',
-  'leftElbow',
-  'leftWrist',
-  'rightShoulder',
-  'rightElbow',
-  'rightWrist',
-  'leftHip',
-  'leftKnee',
-  'leftAnkle',
-  'leftToe',
-  'rightHip',
-  'rightKnee',
-  'rightAnkle',
-  'rightToe',
-]);
-
-export const RIG_BONES = Object.freeze([
-  { id: 'spine', from: 'pelvis', to: 'chest', group: 'core', body: 'chest' },
-  { id: 'neck', from: 'chest', to: 'head', group: 'core', body: 'head' },
-  { id: 'leftClavicle', from: 'chest', to: 'leftShoulder', group: 'core', structural: true },
-  { id: 'leftUpperArm', from: 'leftShoulder', to: 'leftElbow', group: 'leftArm', body: 'leftUpperArm' },
-  { id: 'leftForearm', from: 'leftElbow', to: 'leftWrist', group: 'leftArm', body: 'leftForearm' },
-  { id: 'rightClavicle', from: 'chest', to: 'rightShoulder', group: 'core', structural: true },
-  { id: 'rightUpperArm', from: 'rightShoulder', to: 'rightElbow', group: 'rightArm', body: 'rightUpperArm' },
-  { id: 'rightForearm', from: 'rightElbow', to: 'rightWrist', group: 'rightArm', body: 'rightForearm' },
-  { id: 'leftPelvis', from: 'pelvis', to: 'leftHip', group: 'core', structural: true },
-  { id: 'leftThigh', from: 'leftHip', to: 'leftKnee', group: 'leftLeg', body: 'leftThigh' },
-  { id: 'leftShin', from: 'leftKnee', to: 'leftAnkle', group: 'leftLeg', body: 'leftShin' },
-  { id: 'leftFoot', from: 'leftAnkle', to: 'leftToe', group: 'leftLeg', body: 'leftFoot' },
-  { id: 'rightPelvis', from: 'pelvis', to: 'rightHip', group: 'core', structural: true },
-  { id: 'rightThigh', from: 'rightHip', to: 'rightKnee', group: 'rightLeg', body: 'rightThigh' },
-  { id: 'rightShin', from: 'rightKnee', to: 'rightAnkle', group: 'rightLeg', body: 'rightShin' },
-  { id: 'rightFoot', from: 'rightAnkle', to: 'rightToe', group: 'rightLeg', body: 'rightFoot' },
-]);
-
+// Physics and authored controls are deliberately coarser than the skin.
+// Facing space uses +Z forward, +Y up and +X character left.
 export const PHYSICS_BODIES = Object.freeze([
   'pelvis',
   'chest',
@@ -353,144 +314,103 @@ export function solveTwoBoneIK3D(root, target, len1, len2, poleDir) {
   return { mid, end };
 }
 
-// Forward kinematics from a structured 3D pose descriptor into the canonical 17-joint / 13-bone pose.
-// Pose descriptor uses degrees: { pelvisPos, pelvisRot, spineRot, headRot,
-//   leftUpperArmRot, leftForearmBend, rightUpperArmRot, rightForearmBend,
-//   leftThighRot, leftKneeBend, leftFootRot, rightThighRot, rightKneeBend, rightFootRot, ... }
-// IK foot targets and optional knee poles are specified in character-facing space.
+function offset(origin, q, x, y, z) {
+  const v = rotateVec(q, { x, y, z });
+  return { x: origin.x + v.x, y: origin.y + v.y, z: origin.z + v.z };
+}
+
+function hipPosition(pelvis, rotation, side, d) {
+  return offset(pelvis, rotation, (side === 'left' ? 1 : -1) * d.hipOffsetX, d.hipOffsetY, 0);
+}
+
+// One length-preserving chain for keyframes, cross-fades and physics. Independent
+// joint lerps cut across the swing arc, visibly detaching the hands and shoes.
+export function solveJoints(pelvis, q, d) {
+  const chest = offset(pelvis, q.chest, 0, d.spineLength, 0);
+  const head = offset(chest, q.head, 0, d.neckLength + d.headHeight * 0.45, 0);
+  const j = { pelvis, chest, head };
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? 1 : -1;
+    const shoulder = offset(chest, q.chest, sign * d.shoulderHalfSpan, -0.02, 0);
+    j[side + 'Shoulder'] = shoulder;
+    j[side + 'Elbow'] = offset(shoulder, q[side + 'UpperArm'], 0, -d.upperArmLength, 0);
+    j[side + 'Wrist'] = offset(j[side + 'Elbow'], q[side + 'Forearm'], 0, -d.forearmLength, 0);
+    j[side + 'Hip'] = hipPosition(pelvis, q.pelvis, side, d);
+    j[side + 'Knee'] = offset(j[side + 'Hip'], q[side + 'Thigh'], 0, -d.thighLength, 0);
+    j[side + 'Ankle'] = offset(j[side + 'Knee'], q[side + 'Shin'], 0, -d.shinLength, 0);
+    j[side + 'Toe'] = offset(j[side + 'Ankle'], q[side + 'Foot'], 0, -d.ankleHeight * 0.4, d.footLength);
+  }
+  return j;
+}
+
+function aimDown(parent, from, to) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+  const direction = {
+    x: (to.x - from.x) / length, y: (to.y - from.y) / length, z: (to.z - from.z) / length,
+  };
+  const local = rotateVec(conjQuat(parent), direction);
+  return mulQuat(parent, quatFromUnitVectors({ x: 0, y: -1, z: 0 }, local));
+}
+
+// Clip rotations are local Euler degrees. IK ankle targets, poles and shoe
+// angles are in character-facing space. FK ankle angles are relative to the shin.
 export function pose3DToSkeleton(pose, profile, extras = {}) {
   const d = profile.dimensions;
-  const pPos = pose.pelvisPos || [0, 0.92, 0];
-  const pelvis = { x: pPos[0], y: pPos[1], z: pPos[2] };
+  const [x, y, z] = pose.pelvisPos ?? [0, 0.92, 0];
+  const pelvis = { x, y, z };
+  const rotation = key => eulerDegToQuat(...(pose[key] ?? [0, 0, 0]));
+  const q = { pelvis: rotation('pelvisRot') };
+  q.chest = mulQuat(q.pelvis, rotation('spineRot'));
+  q.head = mulQuat(q.chest, rotation('headRot'));
 
-  const qPelvis = eulerDegToQuat(...(pose.pelvisRot || [0, 0, 0]));
-  const qChest = mulQuat(qPelvis, eulerDegToQuat(...(pose.spineRot || [0, 0, 0])));
-  const qHead = mulQuat(qChest, eulerDegToQuat(...(pose.headRot || [0, 0, 0])));
+  for (const side of ['left', 'right']) {
+    const arm = mulQuat(q.chest, rotation(side + 'UpperArmRot'));
+    const [, twist, tilt] = pose[side + 'WristRot'] ?? [0, 0, 0];
+    const bend = pose[side + 'ElbowBend'] ?? 0;
+    q[side + 'UpperArm'] = arm;
+    // Roll about the bent forearm so pronation never displaces the fist.
+    const forearm = mulQuat(arm, eulerDegToQuat(-bend, 0, tilt));
+    q[side + 'Forearm'] = twist ? mulQuat(forearm, eulerDegToQuat(0, twist, 0)) : forearm;
 
-  const spineVec = rotateVec(qChest, { x: 0, y: d.spineLength, z: 0 });
-  const chest = {
-    x: pelvis.x + spineVec.x,
-    y: pelvis.y + spineVec.y,
-    z: pelvis.z + spineVec.z,
-  };
-
-  const neckVec = rotateVec(qHead, { x: 0, y: d.neckLength + d.headHeight * 0.45, z: 0 });
-  const head = {
-    x: chest.x + neckVec.x,
-    y: chest.y + neckVec.y,
-    z: chest.z + neckVec.z,
-  };
-
-  const addOffset = (origin, quat, local) => {
-    const v = rotateVec(quat, local);
-    return { x: origin.x + v.x, y: origin.y + v.y, z: origin.z + v.z };
-  };
-
-  const leftHip = addOffset(pelvis, qPelvis, { x: d.hipOffsetX, y: d.hipOffsetY, z: 0 });
-  const rightHip = addOffset(pelvis, qPelvis, { x: -d.hipOffsetX, y: d.hipOffsetY, z: 0 });
-  const leftShoulder = addOffset(chest, qChest, { x: d.shoulderHalfSpan, y: -0.02, z: 0 });
-  const rightShoulder = addOffset(chest, qChest, { x: -d.shoulderHalfSpan, y: -0.02, z: 0 });
-
-  // Positive knee flexion curls the shin back around local +X.
-  const solveLeg = (side, hipJoint) => {
-    const target = pose[`${side}FootTarget`];
-    const footRotEuler = pose[`${side}FootRot`] || [0, 0, 0];
-    let kneeJoint, ankleJoint, qThigh, qShin;
-    if (target) {
-      const pole = pose[`${side}KneePole`];
-      const poleWorld = pole
-        ? { x: pole[0], y: pole[1], z: pole[2] }
-        : rotateVec(qPelvis, { x: side === 'left' ? 0.15 : -0.15, y: 0.1, z: 1 });
-      const ik = solveTwoBoneIK3D(
-        hipJoint,
-        { x: target[0], y: target[1], z: target[2] },
-        d.thighLength,
-        d.shinLength,
-        poleWorld,
-      );
-      kneeJoint = ik.mid;
-      ankleJoint = ik.end;
-      const thighDir = {
-        x: (kneeJoint.x - hipJoint.x) / d.thighLength,
-        y: (kneeJoint.y - hipJoint.y) / d.thighLength,
-        z: (kneeJoint.z - hipJoint.z) / d.thighLength,
-      };
-      qThigh = mulQuat(qPelvis, quatFromUnitVectors({ x: 0, y: -1, z: 0 }, rotateVec(conjQuat(qPelvis), thighDir)));
-      const shinLen = Math.hypot(ankleJoint.x - kneeJoint.x, ankleJoint.y - kneeJoint.y, ankleJoint.z - kneeJoint.z) || d.shinLength;
-      const shinDir = {
-        x: (ankleJoint.x - kneeJoint.x) / shinLen,
-        y: (ankleJoint.y - kneeJoint.y) / shinLen,
-        z: (ankleJoint.z - kneeJoint.z) / shinLen,
-      };
-      qShin = mulQuat(qThigh, quatFromUnitVectors({ x: 0, y: -1, z: 0 }, rotateVec(conjQuat(qThigh), shinDir)));
-    } else {
-      const thighEuler = pose[`${side}ThighRot`] || [0, 0, 0];
-      const kneeBend = pose[`${side}KneeBend`] || 0; // positive bends knee (shin swings backward = +X rotation in +Z forward frame!)
-      qThigh = mulQuat(qPelvis, eulerDegToQuat(...thighEuler));
-      qShin = mulQuat(qThigh, eulerDegToQuat(kneeBend, 0, 0));
-      kneeJoint = addOffset(hipJoint, qThigh, { x: 0, y: -d.thighLength, z: 0 });
-      ankleJoint = addOffset(kneeJoint, qShin, { x: 0, y: -d.shinLength, z: 0 });
+    // Ground support for the sweep, wheel and three-point landings.
+    // Solve the wrist in facing space, blending into the authored arm.
+    const plant = pose[side + 'PalmPlant'];
+    if (plant > 0) {
+      const sign = side === 'left' ? 1 : -1;
+      const chest = offset(pelvis, q.chest, 0, d.spineLength, 0);
+      const shoulder = offset(chest, q.chest, sign * d.shoulderHalfSpan, -.02, 0);
+      const [x, y, z] = pose[side + 'PalmTarget'];
+      const { mid, end } = solveTwoBoneIK3D(shoulder, { x, y, z },
+        d.upperArmLength, d.forearmLength, { x: sign, y: .25, z: -.55 });
+      const lifted = aimDown(q.chest, shoulder, mid);
+      q[side + 'UpperArm'] = slerpQuat(arm, lifted, plant);
+      q[side + 'Forearm'] = slerpQuat(q[side + 'Forearm'], aimDown(lifted, mid, end), plant);
     }
-    // An IK shoe is oriented in the same facing space as its ankle target.
-    // FK clips instead specify an ankle angle relative to the shin.
-    const rotation = eulerDegToQuat(...footRotEuler);
-    const qFoot = target ? rotation : mulQuat(qShin, rotation);
-    const toeJoint = addOffset(ankleJoint, qFoot, { x: 0, y: -d.ankleHeight * 0.4, z: d.footLength });
-    return { kneeJoint, ankleJoint, toeJoint, qThigh, qShin, qFoot };
-  };
 
-  // Solve arms (resting along -Y, elbow bends forward = -X rotation around local X when +Z is forward).
-  const solveArm = (side, shoulderJoint) => {
-    const upperEuler = pose[`${side}UpperArmRot`] || [0, 0, 0];
-    const elbowBend = pose[`${side}ElbowBend`] || 0; // positive bends forearm forward (-X rotation)
-    const wristTwist = pose[`${side}WristRot`] || [0, 0, 0];
-    const qUpper = mulQuat(qChest, eulerDegToQuat(...upperEuler));
-    const qFore = mulQuat(qUpper, eulerDegToQuat(-elbowBend, wristTwist[1] || 0, wristTwist[2] || 0));
-    const elbowJoint = addOffset(shoulderJoint, qUpper, { x: 0, y: -d.upperArmLength, z: 0 });
-    const wristJoint = addOffset(elbowJoint, qFore, { x: 0, y: -d.forearmLength, z: 0 });
-    return { elbowJoint, wristJoint, qUpper, qFore };
-  };
-
-  const leftLeg = solveLeg('left', leftHip);
-  const rightLeg = solveLeg('right', rightHip);
-  const leftArm = solveArm('left', leftShoulder);
-  const rightArm = solveArm('right', rightShoulder);
+    const target = pose[side + 'FootTarget'];
+    const shoe = rotation(side + 'FootRot');
+    if (target) {
+      const pole = pose[side + 'KneePole'];
+      const direction = pole
+        ? { x: pole[0], y: pole[1], z: pole[2] }
+        : rotateVec(q.pelvis, { x: side === 'left' ? 0.15 : -0.15, y: 0.1, z: 1 });
+      const hip = hipPosition(pelvis, q.pelvis, side, d);
+      const ankle = { x: target[0], y: target[1], z: target[2] };
+      const { mid, end } = solveTwoBoneIK3D(hip, ankle, d.thighLength, d.shinLength, direction);
+      q[side + 'Thigh'] = aimDown(q.pelvis, hip, mid);
+      q[side + 'Shin'] = aimDown(q[side + 'Thigh'], mid, end);
+      q[side + 'Foot'] = shoe;
+    } else {
+      const knee = eulerDegToQuat(pose[side + 'KneeBend'] ?? 0, 0, 0);
+      q[side + 'Thigh'] = mulQuat(q.pelvis, rotation(side + 'ThighRot'));
+      q[side + 'Shin'] = mulQuat(q[side + 'Thigh'], knee);
+      q[side + 'Foot'] = mulQuat(q[side + 'Shin'], shoe);
+    }
+  }
 
   return {
-    joints: {
-      pelvis,
-      chest,
-      head,
-      leftShoulder,
-      leftElbow: leftArm.elbowJoint,
-      leftWrist: leftArm.wristJoint,
-      rightShoulder,
-      rightElbow: rightArm.elbowJoint,
-      rightWrist: rightArm.wristJoint,
-      leftHip,
-      leftKnee: leftLeg.kneeJoint,
-      leftAnkle: leftLeg.ankleJoint,
-      leftToe: leftLeg.toeJoint,
-      rightHip,
-      rightKnee: rightLeg.kneeJoint,
-      rightAnkle: rightLeg.ankleJoint,
-      rightToe: rightLeg.toeJoint,
-    },
-    orientations: {
-      pelvis: qPelvis,
-      chest: qChest,
-      head: qHead,
-      leftThigh: leftLeg.qThigh,
-      leftShin: leftLeg.qShin,
-      leftFoot: leftLeg.qFoot,
-      rightThigh: rightLeg.qThigh,
-      rightShin: rightLeg.qShin,
-      rightFoot: rightLeg.qFoot,
-      leftUpperArm: leftArm.qUpper,
-      leftForearm: leftArm.qFore,
-      rightUpperArm: rightArm.qUpper,
-      rightForearm: rightArm.qFore,
-    },
+    joints: solveJoints(pelvis, q, d),
+    orientations: q,
     tiePitch: extras.tiePitch ?? pose.tiePitch ?? 0,
     tieRoll: extras.tieRoll ?? pose.tieRoll ?? 0,
     sealSize: extras.sealSize ?? pose.sealSize ?? 0,
@@ -509,25 +429,41 @@ export function pose3DToSkeleton(pose, profile, extras = {}) {
   };
 }
 
-export function blendSkeletonPoses3D(a, b, alpha) {
+export function blendSkeletonPoses3D(a, b, alpha, profile) {
   if (!a) return b;
   if (!b || alpha <= 0) return a;
   if (alpha >= 1) return b;
 
-  const joints = {};
-  for (const name of RIG_JOINTS) {
-    const ja = a.joints[name];
-    const jb = b.joints[name];
-    joints[name] = {
-      x: ja.x + (jb.x - ja.x) * alpha,
-      y: ja.y + (jb.y - ja.y) * alpha,
-      z: ja.z + (jb.z - ja.z) * alpha,
-    };
-  }
-
+  const start = a.joints.pelvis, end = b.joints.pelvis;
+  const pelvis = {
+    x: start.x + (end.x - start.x) * alpha,
+    y: start.y + (end.y - start.y) * alpha,
+    z: start.z + (end.z - start.z) * alpha,
+  };
   const orientations = {};
   for (const name of PHYSICS_BODIES) {
     orientations[name] = slerpQuat(a.orientations[name], b.orientations[name], alpha);
+  }
+
+  const d = profile.dimensions;
+  let joints = solveJoints(pelvis, orientations, d);
+  // The shortest rotation to standing can sweep a shoe through the floor.
+  // Bend only the affected knee so the pelvis still rises smoothly.
+  if (['idle', 'walk', 'run'].includes(b.action)) {
+    for (const side of ['left', 'right']) {
+      const foot = orientations[side + 'Foot'];
+      const ankle = joints[side + 'Ankle'];
+      const sole = z => ankle.y + rotateVec(foot, { x: 0, y: -d.ankleHeight, z }).y;
+      const floor = Math.min(sole(-0.27 * d.footLength), sole(d.footLength));
+      if (floor >= -1e-6) continue;
+      const hip = joints[side + 'Hip'], knee = joints[side + 'Knee'];
+      const pole = { x: knee.x - hip.x, y: knee.y - hip.y, z: knee.z - hip.z };
+      const target = { ...ankle, y: ankle.y - floor };
+      const { mid, end } = solveTwoBoneIK3D(hip, target, d.thighLength, d.shinLength, pole);
+      orientations[side + 'Thigh'] = aimDown(orientations.pelvis, hip, mid);
+      orientations[side + 'Shin'] = aimDown(orientations[side + 'Thigh'], mid, end);
+      joints = solveJoints(pelvis, orientations, d);
+    }
   }
 
   return {

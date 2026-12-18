@@ -1,19 +1,38 @@
 import * as THREE from 'three';
 
+// Three.js supplies bone matrices only for the skinned garment and limb
+// meshes. Rigid accessories still share these materials.
+const SKIN_VERTEX = /* glsl */ `
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <skinning_vertex>
+`;
+
 const CEL_VERTEX = /* glsl */ `
+  #include <skinning_pars_vertex>
+  #ifdef PAINT_LAYER
+    attribute vec3 artUV;
+    varying vec3 vArtUV;
+  #endif
   varying vec3 vViewNormal;
+  varying vec3 vLocal;
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vViewNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    #ifdef PAINT_LAYER
+      vArtUV = artUV;
+    #endif
+    vLocal = position;
+    vec3 transformed = position;
+    vec3 objectNormal = normal;
+    ${SKIN_VERTEX}
+    vViewNormal = normalize(normalMatrix * objectNormal);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
   }
 `;
 
-// The First Slam Dunk / Takehiko Inoue NPR fragment shader:
-// hard-edged 2/3-tone cel shadow, screen-locked cross-hatching & paper grain inside shadows,
-// and warm/cool Neon Alley rim accents.
+// Keep the dry brush pattern bound to each surface. Screen-space grain would
+// swim across the clothes as the character turns in the alley.
 const CEL_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uShadowColor;
@@ -26,85 +45,103 @@ const CEL_FRAGMENT = /* glsl */ `
   uniform float uHatchStrength;
   uniform float uUseMap;
   uniform sampler2D uMap;
+  #ifdef PAINT_LAYER
+    uniform sampler2D uPaint;
+    varying vec3 vArtUV;
+  #endif
 
   varying vec3 vViewNormal;
+  varying vec3 vLocal;
   varying vec2 vUv;
 
-  float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+  float fleck(vec2 p) {
+    vec3 h = fract(p.xyx * vec3(.1031, .1030, .0973));
+    h += dot(h, h.yzx + 33.33);
+    return fract((h.x + h.y) * h.z);
+  }
+
+  float wash(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fleck(i), fleck(i + vec2(1,0)), f.x),
+               mix(fleck(i + vec2(0,1)), fleck(i + vec2(1)), f.x), f.y) - 0.5;
   }
 
   void main() {
-    vec3 N = normalize(vViewNormal);
-    vec3 V = vec3(0.0, 0.0, 1.0);
-    vec3 L = normalize(uLightDir);
-    float ndotl = dot(N, L);
-
-    vec3 baseCol = uColor;
-    vec4 tex = vec4(0.0);
-    if (uUseMap > 0.5) {
-      tex = texture2D(uMap, vUv);
-      baseCol = mix(baseCol, tex.rgb, tex.a);
+    vec3 n = normalize(vViewNormal);
+    vec2 paper = vec2(vLocal.x + vLocal.z * .63, vLocal.y - vLocal.z * .48);
+    vec2 bristles = mat2(.86, .51, -.51, .86) * paper;
+    float swatch = wash(bristles * vec2(13., 42.));
+    float tooth = wash(bristles * vec2(61., 228.));
+    float dab = swatch * .095 + tooth * .035;
+    float light = dot(n, uLightDir) + dab;
+    float aa = clamp(fwidth(light) * .48, .008, .052);
+    float lit = smoothstep(uThreshold - aa, uThreshold + aa, light);
+    float mid = smoothstep(-.54 - aa, -.54 + aa, light);
+    vec3 pigment = uColor;
+    if (uUseMap > .5) {
+      vec4 tex = texture2D(uMap, vUv);
+      pigment = mix(uColor, tex.rgb, tex.a);
     }
 
-    // Stepped 2-tone + deep core cel shading.
-    float cel = smoothstep(uThreshold - 0.085, uThreshold + 0.085, ndotl);
-    float core = smoothstep(uThreshold - 0.55, uThreshold - 0.32, ndotl);
+    // Flat cels with a small dark accent on the underside. Keep the
+    // interior of each shape at one value as the surface curves away.
+    vec3 shade = mix(uDeepShadowColor, uShadowColor, mid);
+    vec3 shadow = pigment * min(vec3(1), shade / max(uColor, vec3(.002)));
+    vec3 col = mix(shadow, pigment, lit);
+    float grain = fleck(floor(paper * 460.)) - .5;
+    col *= 1.0 + (swatch * .19 + tooth * .12 + grain * .075) * uHatchStrength;
+    float dry = smoothstep(.20, .45, tooth + .35 * swatch);
+    col = mix(col, uInkColor, (1.0 - lit) * dry * .19 * uHatchStrength);
 
-    // Paper grit & crisp G-pen diagonal cross-hatching inside shadow regions.
-    vec2 sc = gl_FragCoord.xy;
-    float grain = hash12(floor(sc * 0.75)) - 0.5;
-    float diagA = sin((sc.x * 0.72 + sc.y * 0.92) * 0.62 + grain * 0.9);
-    float diagB = sin((sc.x * 0.88 - sc.y * 0.68) * 0.62 + grain * 0.9);
-    float hatchPrimary = smoothstep(0.68, 0.88, diagA);
-    float hatchCross = smoothstep(0.72, 0.90, diagB);
+    #ifdef PAINT_LAYER
+      // Preserve the brushwork and shadows from the illustration. A second
+      // lighting gradient on top would round out the painted planes.
+      vec3 paint = texture2D(uPaint, vArtUV.xy).rgb;
+      float coverage = smoothstep(-.02, .48, vArtUV.z);
+      col = mix(col, paint, coverage);
+    #endif
 
-    vec3 shadow = mix(uDeepShadowColor, uShadowColor, core);
-    if (uUseMap > 0.5 && tex.a > 0.05) {
-      vec3 texTint = tex.rgb / max(uColor, vec3(0.08));
-      shadow *= mix(vec3(1.0), clamp(texTint, 0.15, 1.35), tex.a * 0.82);
-    }
-    float hatchAmt = uHatchStrength * ((1.0 - cel) * hatchPrimary * 0.38 + (1.0 - core) * hatchCross * 0.34);
-    shadow = mix(shadow, uInkColor, clamp(hatchAmt, 0.0, 0.68));
-
-    // Keep the inked shadow cut and model curved forms within each band.
-    vec3 col = mix(shadow, baseCol, cel) * (0.85 + 0.22 * ndotl + grain * 0.025);
-    float sheen = max(dot(N, normalize(L + V)), 0.0);
-    col += vec3(1.0, 0.84, 0.7) * (0.018 * pow(sheen, 12.0) + 0.024 * smoothstep(0.965, 0.99, sheen));
-
-    // Crisp rim light accents separating dark silhouette from Neon Alley rain.
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.2);
-    float warmMask = smoothstep(0.10, 0.62, max(dot(N, normalize(vec3(-0.68, 0.72, 0.16))), 0.0));
-    float coolMask = smoothstep(0.12, 0.62, max(dot(N, normalize(vec3(0.85, -0.28, -0.2))), 0.0));
-    col += uWarmRimColor * fresnel * warmMask * 0.35;
-    col += uCoolRimColor * fresnel * coolMask * 0.23;
-
-    // Preserve pure dark ink drawn directly into texture map (eyes, brows, seams).
-    if (uUseMap > 0.5 && tex.a > 0.5 && max(tex.r, max(tex.g, tex.b)) < 0.16) {
-      col = tex.rgb;
-    }
-
+    // Sparse strokes of reflected sky and lantern color, inside the ink.
+    float edge = n.z + swatch * .23;
+    float stroke = 1.0 - smoothstep(.12, .18, edge);
+    float cool = smoothstep(.75, .84, dot(n.xy, vec2(-.82, .57)));
+    float warm = smoothstep(.80, .89, dot(n.xy, vec2(.97, .24)));
+    col = mix(col, uCoolRimColor, stroke * cool * .38);
+    col = mix(col, uWarmRimColor, stroke * warm * .48);
     gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
 const OUTLINE_VERTEX = /* glsl */ `
+  #include <skinning_pars_vertex>
   attribute vec3 aSmoothNormal;
   uniform float uThickness;
+  varying vec3 vEdge;
   void main() {
-    vec3 n = length(aSmoothNormal) > 0.01 ? normalize(aSmoothNormal) : normalize(normal);
-    vec4 p = modelViewMatrix * vec4(position, 1.0);
-    p.xyz += normalize(normalMatrix * n) * uThickness * length(modelMatrix[1].xyz);
+    vec3 transformed = position;
+    vec3 objectNormal = length(aSmoothNormal) > 0.01 ? normalize(aSmoothNormal) : normalize(normal);
+    ${SKIN_VERTEX}
+    vec4 p = modelViewMatrix * vec4(transformed, 1.0);
+    vEdge = normalize(normalMatrix * objectNormal);
+    // Brush pressure is heavier beneath the chin, cuffs and fabric folds.
+    float pressure = 1.0 - .24 * vEdge.y;
+    p.xyz += vEdge * pressure * uThickness * length(modelMatrix[1].xyz);
     gl_Position = projectionMatrix * p;
   }
 `;
 
 const OUTLINE_FRAGMENT = /* glsl */ `
   uniform vec3 uInkColor;
+  varying vec3 vEdge;
   void main() {
-    gl_FragColor = vec4(uInkColor, 1.0);
+    vec3 n = normalize(vEdge);
+    float sky = smoothstep(.89, .97, dot(n.xy, vec2(-.78, .62)));
+    float neon = smoothstep(.90, .98, dot(n.xy, vec2(.98, .20)));
+    vec3 reflected = sky * vec3(.038, .085, .115) + neon * vec3(.36, .054, .016);
+    gl_FragColor = vec4(uInkColor + reflected, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
@@ -146,9 +183,9 @@ export function createSlamDunkMaterial({
   shadowColor,
   deepShadowColor,
   inkColor = '#140d12',
-  warmRim = '#ff8a47',
-  coolRim = '#68e8ff',
-  threshold = 0.27,
+  warmRim = '#ff6428',
+  coolRim = '#5ba8d0',
+  threshold = 0.2,
   hatchStrength = 0.68,
   map = null,
 }) {
@@ -160,8 +197,8 @@ export function createSlamDunkMaterial({
       uColor: { value: base },
       uShadowColor: { value: shad },
       uDeepShadowColor: { value: deep },
-      // Key light from upper screen-left & camera-front so front faces read cleanly with crisp cel shadows.
-      uLightDir: { value: new THREE.Vector3(-0.48, 0.74, 0.56).normalize() },
+      // Key light from upper screen-right & camera-front so front faces read cleanly with crisp cel shadows.
+      uLightDir: { value: new THREE.Vector3(0.35, 0.81, 0.60).normalize() },
       uWarmRimColor: { value: new THREE.Color(warmRim) },
       uCoolRimColor: { value: new THREE.Color(coolRim) },
       uInkColor: { value: new THREE.Color(inkColor) },

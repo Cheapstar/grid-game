@@ -8,25 +8,45 @@ import { Inspector } from './inspector.js';
 
 const $ = selector => document.querySelector(selector);
 const menu = $('#menu');
+const moveList = $('#move-list');
+const moveGroups = new Map();
 const audio = new Sound();
 const buttons = {};
 const bindings = {};
 for (const [name, move] of Object.entries(moves)) {
+  bindings[move.key] = name;
   const button = document.createElement('button');
   button.dataset.action = name;
+  if (move.group) {
+    if (!moveGroups.has(move.group)) {
+      const group = document.createElement('section');
+      const title = document.createElement('h3');
+      title.textContent = move.group;
+      group.append(title);
+      $('#move-groups').append(group);
+      moveGroups.set(move.group, group);
+    }
+    const key = document.createElement('kbd');
+    key.textContent = move.key.replace(/^(Key|Digit)/, '');
+    button.append(move.label, key);
+    moveGroups.get(move.group).append(button);
+    continue;
+  }
   button.className = name;
   button.innerHTML = '<kbd>' + move.key.replace('Key', '') + '</kbd>' + moveIcon(name)
     + '<b>' + move.label + '</b>';
   button.setAttribute('aria-label', move.label);
+  if (move.followUp) button.title = 'Tap twice for a ' + (move.strikeHand ? 'left hook' : 'spinning hook kick');
   $(move.ultimate ? '#specials' : move.power ? '#combat' : '#parkour').append(button);
   buttons[name] = button;
-  bindings[move.key] = name;
 }
 
 function start(game, view) {
   let last = performance.now();
   let accumulator = 0;
   let speed = 1;
+  let closeUp = false;
+  const ultimates = Object.entries(buttons).filter(([name]) => moves[name].ultimate);
   let sound = false;
   let paused = false;
   const arrows = {
@@ -41,7 +61,7 @@ function start(game, view) {
   );
 
   function draw() {
-    view.render(game, { showRig: inspector.visible });
+    view.render(game, { showRig: inspector.visible, closeUp });
     inspector.update(game.rigStats);
     for (const [name, b] of Object.entries(buttons)) {
       b.classList.toggle('active', game.mode === name);
@@ -50,7 +70,7 @@ function start(game, view) {
       k.classList.toggle('active', game.keys.has(k.dataset.code) ||
         Object.keys(arrows).some(code => arrows[code] === k.dataset.code && game.keys.has(code)));
     }
-    for (const b of [buttons.special, buttons.stamp]) {
+    for (const [, b] of ultimates) {
       b.disabled = game.recharge > 0;
       b.style.setProperty('--charge', (1 - game.recharge / cooldown) * 100 + '%');
     }
@@ -81,6 +101,25 @@ function start(game, view) {
   for (const [name, b] of Object.entries(buttons)) {
     b.onclick = () => { if (!paused) game.trigger(name); };
   }
+  function showMoves(open) {
+    game.keys.clear();
+    paused = open;
+    audio.setEnabled(!open && sound);
+    if (open) moveList.showModal();
+    else {
+      moveList.close();
+      $('#open-moves').blur();
+    }
+  }
+  $('#open-moves').onclick = () => showMoves(true);
+  $('#close-moves').onclick = () => showMoves(false);
+  moveList.oncancel = e => { e.preventDefault(); showMoves(false); };
+  moveList.onclick = e => {
+    const button = e.target.closest('[data-action]');
+    if (!button) return;
+    showMoves(false);
+    game.trigger(button.dataset.action);
+  };
   $('#reset').onclick = () => { game.reset(); draw(); };
   $('#pause').onclick = () => pause(true);
   $('#resume').onclick = () => pause(false);
@@ -89,6 +128,11 @@ function start(game, view) {
     sound = !sound;
     $('#sound').setAttribute('aria-pressed', String(sound));
     audio.setEnabled(sound);
+  };
+  $('#close-up').onclick = () => {
+    closeUp = !closeUp;
+    $('#close-up').setAttribute('aria-pressed', String(closeUp));
+    draw();
   };
   $('#speed').onclick = () => {
     speed = speed === 1 ? 0.5 : 1;
@@ -111,10 +155,16 @@ function start(game, view) {
   document.addEventListener('click', e => {
     if (e.detail > 0) e.target.closest('button')?.blur();
   });
-  const commands = { KeyR: '#reset', KeyF: '#full', KeyZ: '#speed', KeyM: '#sound', KeyV: '#rig-toggle', Escape: '#pause' };
+  const commands = { KeyR: '#reset', KeyF: '#full', KeyZ: '#speed', KeyX: '#close-up', KeyM: '#sound', KeyV: '#rig-toggle', Escape: '#pause' };
   window.addEventListener('keydown', e => {
-    if (paused || e.metaKey || e.altKey || e.ctrlKey) return;
+    if (e.metaKey || e.altKey || e.ctrlKey) return;
     const code = e.code;
+    if (code === 'KeyT' && !menu.open) {
+      if (!e.repeat) showMoves(!moveList.open);
+      return;
+    }
+    if (moveList.open && moves[bindings[code]]?.group && !e.repeat) showMoves(false);
+    if (paused) return;
     if (code === 'Space' && e.target instanceof HTMLButtonElement) return;
     if (bindings[code] || arrows[code] || commands[code] || code === 'KeyB') e.preventDefault();
     if (e.repeat) return;
@@ -153,6 +203,7 @@ function start(game, view) {
     ragdoll: game.ragdoll,
     recovering: game.recovering,
     rigVisible: inspector.visible,
+    closeUp,
     rig: game.rigStats,
     hits: game.hits,
     cooldown: game.recharge,

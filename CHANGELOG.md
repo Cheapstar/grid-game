@@ -1,0 +1,55 @@
+# Changelog
+
+Notable project updates are recorded here.
+
+## 2026-12-19
+
+- Added a T move list with 16 attacks and a player-triggered trip and slip
+  sequence from the five worker pose sheets. The original J and K combos
+  remain available.
+- Updated sprint compression, knee drive, flight and arm swing. Revised
+  punch follow-through and high-kick recovery.
+- Added continuous interpolation through passing poses, hand support for
+  inverted moves, gravity-driven aerial strikes and tests for landing,
+  contact, joint continuity and controls.
+- Reduced the worker's world scale from 1.24 to 0.84, keeping the wider
+  camera framing. Foot placement and melee reach use the updated scale.
+  Resized the P1 label, shadows, splashes and special-move effect origins.
+- Added a guard-height regression check in alley coordinates, alongside
+  the desktop framing checks.
+- Flattened the lighting over painted areas, narrowed the rim highlights
+  and varied the outline weight. Added texture filtering for small details
+  at the new camera distance.
+- Widened the worker's guard and reshaped the sleeves, shirt, collar, tie,
+  trousers and shoes. Adjusted the head position and wrist angles.
+- Mapped brushwork from [CharacterArt.png](concept/CharacterArt.png) onto
+  the 3D clothing, forearms, shoes and hair. The original surface materials
+  cover the reverse view.
+- Added a cast shadow that follows the pose. The cyan floor ring now
+  appears with the V rig inspector.
+- Corrected knee volume and added regression checks for the guard's
+  proportions, paint coverage and texture alignment across the knees.
+
+## 2026-12-18
+
+- Replaced the worker’s rigid body-part renderer with a 29-bone Three.js
+  skeleton. Shirt, neck, sleeves, arms and trousers now deform with the
+  same weights for paint and ink. Hands and props follow named sockets.
+- Updated the rig inspector to show the deformation pivots and added checks
+  for the hierarchy, wrist alignment, skin weights and knee seams.
+
+- Matched the worker more closely to [CharacterArt.png](concept/CharacterArt.png)
+  with a two-fist resting silhouette, swept hair, sculpted hands, painted
+  fabric and leather, and cool and warm edge lighting.
+- Reframed the desktop camera for a guard about one quarter of the screen
+  height. Retained the existing collision scale and strike reach.
+
+- Expanded the worker's illustrated anime-style 3D character presentation with
+  cel-shaded lighting, inked silhouettes, cloth detail, and expressive facial
+  poses, while retaining full 3D turning and movement.
+- Added authored punch, hook-punch, high-kick, and turning hook-kick timelines,
+  plus planted-foot walk/run cycles guided by the concept sketches.
+- Improved pose interpolation and strike contact tracking, and added focused
+  gait, joint-continuity, hit-timing, and browser behavior checks.
+- Added `Agents.md` as a contributor reference for the rig, animation workflow,
+  and validation commands.

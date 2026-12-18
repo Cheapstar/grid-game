@@ -1,24 +1,48 @@
+import { techniqueClips } from './techniques.js';
+
 // Facing space in metres, +Z forward, +Y up, +X character left.
-// The worker leads with an open left hand and keeps the right fist tucked in.
-export const guard = {
-  pelvisPos: [0, 0.825, 0],
-  pelvisRot: [3, -31, 0],
-  spineRot: [4, -16, 1],
-  headRot: [-12, 18, 1],
-  leftFootTarget: [0.14, 0.08, 0.335],
+// Existing action poses inherit from the open stance. Keep those defaults
+// independent of the silhouette chosen for the character's resting artwork.
+const openGuard = {
+  pelvisPos: [0, 0.8, 0],
+  pelvisRot: [4, -30, 0],
+  spineRot: [6, -18, 2],
+  headRot: [-17, 5, 0],
+  leftFootTarget: [0.15, 0.08, 0.35],
   leftFootRot: [0, 9, 0],
   leftKneePole: [0.25, 0.08, 1],
-  rightFootTarget: [-0.16, 0.08, -0.32],
-  rightFootRot: [0, -54, 0],
+  rightFootTarget: [-0.16, 0.08, -0.335],
+  rightFootRot: [0, -40, 0],
   rightKneePole: [-1, 0.06, 0.52],
-  leftUpperArmRot: [-53, 39, 10],
-  leftElbowBend: 84,
-  rightUpperArmRot: [-22, 46, -18],
-  rightElbowBend: 117,
+  leftUpperArmRot: [-51, 18, 41],
+  leftElbowBend: 95,
+  rightUpperArmRot: [-17, 58, -30],
+  rightElbowBend: 137,
   leftHandOpen: true,
   rightHandOpen: false,
   tiePitch: 4,
   tieRoll: 0,
+};
+
+// Three-quarter guard from the large figure in CharacterArt.png.
+export const guard = {
+  ...openGuard,
+  pelvisPos: [0, .759, 0],
+  pelvisRot: [3, -55, 0],
+  spineRot: [11, -12, -10],
+  headRot: [-24, 16, 6],
+  leftFootTarget: [.083, .08, .39],
+  leftFootRot: [0, 3, 0],
+  rightFootTarget: [-.069, .08, -.52],
+  rightFootRot: [0, -85, 0],
+  rightKneePole: [-.92, .15, .16],
+  leftUpperArmRot: [-70, -46, 41],
+  leftElbowBend: 119,
+  leftWristRot: [0, -37, 0],
+  rightUpperArmRot: [-44, -5, -45],
+  rightElbowBend: 134,
+  rightWristRot: [0, -47, 0],
+  leftHandOpen: false,
 };
 
 export const crouch = {
@@ -108,68 +132,159 @@ export const landAbsorb = {
   tiePitch: 22,
 };
 
-// 3D Punch sequence (concept_art_punches): coiled hip-twist windup -> explosive stepping cross -> recovery.
+// punch_sketches.png. Turn the hips before the shoulders, then open the
+// right elbow over the last few frames. The lead foot stays planted.
 const punchCoil = {
-  pelvisPos: [0, 0.82, -0.04],
-  pelvisRot: [6, -34, 0],
-  spineRot: [8, -28, 4],
-  headRot: [-8, 56, -4],
-  leftFootTarget: [0.13, 0.085, 0.28],
-  rightFootTarget: [-0.16, 0.085, -0.25],
-  leftUpperArmRot: [-54, -12, 16],
-  leftElbowBend: 88,
-  rightUpperArmRot: [30, -24, -26],
-  rightElbowBend: 84,
-  leftHandOpen: true,
-  rightHandOpen: false,
-  tiePitch: 8,
+  ...openGuard,
+  pelvisPos: [-0.02, 0.715, -0.118],
+  pelvisRot: [7, -41, 1],
+  spineRot: [7, -21, -1],
+  headRot: [-18, 27, 0],
+  leftUpperArmRot: [-43, 28, 47],
+  leftElbowBend: 110,
+  rightUpperArmRot: [56, 12, -66],
+  rightElbowBend: 106,
+  leftHandOpen: false,
+  tiePitch: 23,
   tieRoll: 12,
 };
 
-const punchStrike = {
-  pelvisPos: [0, 0.78, 0.16],
-  pelvisRot: [8, 18, 0],
-  spineRot: [16, 26, -6],
-  headRot: [-10, -48, 4],
-  leftFootTarget: [0.14, 0.085, 0.44],
-  rightFootTarget: [-0.15, 0.17, -0.34],
-  rightFootRot: [28, -14, 0],
-  rightUpperArmRot: [-94, 14, -6],
-  rightElbowBend: 10,
-  leftUpperArmRot: [-48, -18, 18],
-  leftElbowBend: 112,
+const punchDrive = {
+  ...openGuard,
+  pelvisPos: [-0.015, 0.614, 0.045],
+  pelvisRot: [10, -7, 0],
+  spineRot: [10, -22, 0],
+  headRot: [-25, 2, 0],
+  leftUpperArmRot: [-51, -28, 56],
+  leftElbowBend: 135,
+  rightUpperArmRot: [13, 9, -20],
+  rightElbowBend: 138,
   leftHandOpen: false,
-  rightHandOpen: false,
-  tiePitch: 42,
-  tieRoll: -18,
+  tiePitch: 16,
+  tieRoll: 22,
+};
+
+const punchStrike = {
+  ...punchDrive,
+  pelvisPos: [-0.015, 0.747, 0.21],
+  pelvisRot: [10, 14, 0],
+  spineRot: [15, 24, 3],
+  headRot: [-25, -51, 0],
+  rightFootTarget: [-0.211, 0.132, -0.351],
+  rightFootRot: [14, -26, 0],
+  rightKneePole: [-0.2, 0.06, 1],
+  leftUpperArmRot: [36, -39, 30],
+  leftElbowBend: 138,
+  rightUpperArmRot: [-121, 1, -30],
+  rightElbowBend: 6,
+  rightWristRot: [0, 82, 0],
+  tiePitch: 52,
+  tieRoll: -37,
 };
 
 const punchFollow = {
   ...punchStrike,
-  pelvisPos: [0, 0.79, 0.18],
-  spineRot: [20, 44, -8],
-  headRot: [-12, -60, 6],
-  rightUpperArmRot: [-96, 18, -8],
-  rightElbowBend: 8,
+  pelvisPos: [-0.015, 0.726, 0.228],
+  pelvisRot: [10, 20, -2],
+  spineRot: [19, 26, 0],
+  headRot: [-22, -61, 0],
+  leftUpperArmRot: [38, -30, 54],
+  rightUpperArmRot: [-122, 0, -35],
+  rightElbowBend: 10,
   tiePitch: 48,
+};
+
+const punchRecoil = {
+  ...openGuard,
+  pelvisPos: [-0.015, 0.757, 0.127],
+  pelvisRot: [6, 1, 0],
+  spineRot: [14, 12, -1],
+  headRot: [-21, -42, 0],
+  rightFootTarget: [-0.19, 0.112, -0.346],
+  rightFootRot: [8, -32, 0],
+  leftUpperArmRot: [-20, -74, 32],
+  leftElbowBend: 117,
+  rightUpperArmRot: [-68, 25, -45],
+  rightElbowBend: 59,
+  rightWristRot: [0, 24, 0],
+  tiePitch: 32,
+  tieRoll: -31,
+};
+
+// Duck under the return, then sweep the left fist across the target with
+// the elbow raised. The rear hand returns to guard as the chest turns.
+const hookLoad = {
+  ...openGuard,
+  pelvisPos: [0.04, 0.65, 0.07],
+  pelvisRot: [7, 8, -3],
+  spineRot: [13, 22, -4],
+  headRot: [-19, -45, 0],
+  leftUpperArmRot: [-39, 6, 73],
+  leftElbowBend: 130,
+  rightUpperArmRot: [-67, -32, -34],
+  rightElbowBend: 100,
+  leftHandOpen: false,
+  tiePitch: 17,
+  tieRoll: -21,
+};
+
+const hookTurn = {
+  ...hookLoad,
+  pelvisPos: [0.02, 0.699, 0.095],
+  pelvisRot: [9, -15, -3],
+  spineRot: [10, 21, 0],
+  headRot: [-23, -26, 0],
+  leftUpperArmRot: [-34, -23, 91],
+  leftElbowBend: 95,
+  rightUpperArmRot: [-28, 25, -46],
+  rightElbowBend: 118,
+};
+
+const hookStrike = {
+  ...hookTurn,
+  pelvisPos: [0.02, 0.779, 0.196],
+  pelvisRot: [8, -30, 0],
+  spineRot: [11, -32, -6],
+  headRot: [-25, 49, 0],
+  leftUpperArmRot: [-59, -7, 105],
+  leftElbowBend: 78,
+  rightUpperArmRot: [-21, 11, -22],
+  rightElbowBend: 138,
+  tiePitch: 33,
+  tieRoll: 28,
+};
+
+const hookFollow = {
+  ...hookStrike,
+  pelvisPos: [-0.022, 0.8, 0.175],
+  pelvisRot: [1, -51, 1],
+  spineRot: [5, -33, -6],
+  headRot: [-19, 58, 0],
+  leftUpperArmRot: [-47, 8, 88],
+  leftElbowBend: 93,
+  rightUpperArmRot: [-35, 57, -24],
+  rightElbowBend: 123,
+  tiePitch: 39,
+  tieRoll: 47,
 };
 
 // kick_sketches.png, middle row and lower right. Load the back leg, fold
 // heel to thigh, then drive the hip through before the heel catches up.
 // Keep the support ankle still as its toes pivot away from the target.
 const kickLoad = {
-  ...guard,
+  ...openGuard,
   pelvisPos: [-0.045, 0.73, -0.065],
   pelvisRot: [7, -16, 1],
   spineRot: [9, 14, -4],
-  headRot: [-17, -12, 2],
+  headRot: [-19, -23, 2],
   rightFootTarget: [-0.14, 0.08, -0.145],
   rightFootRot: [0, -36, 0],
-  leftFootTarget: [0.14, 0.15, 0.23],
+  leftFootTarget: [0.14, 0.174, 0.23],
   leftFootRot: [18, 4, 0],
-  leftUpperArmRot: [-49, -15, 19],
-  rightUpperArmRot: [-55, 16, -14],
-  rightElbowBend: 84,
+  leftUpperArmRot: [-67, -37, 35],
+  leftElbowBend: 86,
+  rightUpperArmRot: [21, 19, -1],
+  rightElbowBend: 138,
   tiePitch: 14,
 };
 
@@ -178,15 +293,15 @@ const kickChamber = {
   pelvisPos: [-0.07, 0.925, 0.01],
   pelvisRot: [-4, -35, 9],
   spineRot: [3, 8, 1],
-  headRot: [-8, 14, -7],
+  headRot: [-5, 4, -7],
   rightFootRot: [0, -60, 0],
   leftFootTarget: [0.12, 0.84, 0.355],
   leftKneePole: [0.28, 1, 0.74],
   leftFootRot: [56, 9, 0],
-  leftUpperArmRot: [-33, 32, 31],
-  leftElbowBend: 110,
-  rightUpperArmRot: [15, 27, -24],
-  rightElbowBend: 94,
+  leftUpperArmRot: [-41, 17, 58],
+  leftElbowBend: 121,
+  rightUpperArmRot: [11, 11, -43],
+  rightElbowBend: 121,
   leftHandOpen: false,
   tiePitch: 12,
   tieRoll: 21,
@@ -197,16 +312,16 @@ const kickPeak = {
   pelvisPos: [-0.047, 0.934, 0.09],
   pelvisRot: [-9, -58, 22],
   spineRot: [-6, 20, 7],
-  headRot: [10, 14, -23],
+  headRot: [16, 11, -23],
   rightFootRot: [0, -119, 0],
   rightKneePole: [-1, 0, -0.03],
   leftFootTarget: [0.005, 1.421, 0.91],
   leftKneePole: [0.24, 1, -0.4],
   leftFootRot: [-69, -6, -14],
-  leftUpperArmRot: [-23, 36, 21],
-  leftElbowBend: 118,
-  rightUpperArmRot: [87, 26, -17],
-  rightElbowBend: 108,
+  leftUpperArmRot: [-32, 30, 41],
+  rightUpperArmRot: [97, 42, -17],
+  rightElbowBend: 23,
+  rightHandOpen: true,
   tiePitch: 6,
   tieRoll: 38,
 };
@@ -229,8 +344,10 @@ const kickRecoil = {
 // The follow-up uses the turning silhouette at the top of kick_sketches.png.
 // The left shoe pivots in place as the right heel sweeps across the target.
 // Unwrapped yaw channels keep the turn moving in the same direction.
+const afterTurn = ([pitch, yaw, roll]) => [pitch, yaw - 360, roll];
+
 const turnIn = {
-  ...guard,
+  ...openGuard,
   pelvisPos: [0.065, 0.75, 0.145],
   pelvisRot: [12, -79, -3],
   spineRot: [10, -29, -4],
@@ -238,7 +355,7 @@ const turnIn = {
   leftFootTarget: [0.095, 0.08, 0.195],
   leftFootRot: [0, -56, 0],
   leftKneePole: [-1, 0, 0.4],
-  rightFootTarget: [-0.075, 0.195, -0.28],
+  rightFootTarget: [-0.075, 0.222, -0.28],
   rightFootRot: [31, -90, 0],
   rightKneePole: [-1, 0, -0.3],
   leftUpperArmRot: [-38, 12, 54],
@@ -270,16 +387,16 @@ const hook = {
   pelvisPos: [0.085, 0.967, 0.235],
   pelvisRot: [16, -197, -21],
   spineRot: [41, -22, -10],
-  headRot: [-22, -54, -6],
+  headRot: [6, -61, -6],
   leftFootRot: [0, -183, 0],
   leftKneePole: [0, 0, -1],
   rightFootTarget: [0.005, 1.44, 1.005],
   rightFootRot: [43, -182, -21],
   rightKneePole: [0, -0.85, 0.2],
-  leftUpperArmRot: [8, -12, 93],
-  leftElbowBend: 9,
-  rightUpperArmRot: [3, 12, -85],
-  rightElbowBend: 14,
+  leftUpperArmRot: [19, 17, 104],
+  leftElbowBend: 36,
+  rightUpperArmRot: [10, 4, -71],
+  rightElbowBend: 44,
   tiePitch: 57,
   tieRoll: 26,
 };
@@ -291,9 +408,9 @@ const turnOut = {
   headRot: [-13, -41, 0],
   leftFootRot: [0, -259, 0],
   leftKneePole: [1, 0, -0.2],
-  rightFootTarget: [-0.425, 0.602, 0.089],
-  rightFootRot: [63, -298, -5],
-  rightKneePole: [0.5, 0.25, -0.85],
+  rightFootTarget: [-0.5, 0.42, 0.05],
+  rightFootRot: [52, -298, -5],
+  rightKneePole: [-0.32, 0.02, -1],
   leftUpperArmRot: [-32, 7, 49],
   leftElbowBend: 56,
   rightUpperArmRot: [8, -7, -65],
@@ -302,7 +419,7 @@ const turnOut = {
   tieRoll: -48,
 };
 const turnLand = {
-  ...guard,
+  ...openGuard,
   pelvisPos: [0.045, 0.69, 0.075],
   pelvisRot: [9, -360, 0],
   spineRot: [18, -17, 4],
@@ -387,7 +504,7 @@ const palmBlast = {
 };
 
 const palmRecoil = {
-  ...guard,
+  ...openGuard,
   pelvisPos: [0, 0.84, -0.02],
   spineRot: [-10, 16, 0],
   headRot: [-8, 0, 0],
@@ -429,6 +546,7 @@ const stampImpact = {
 };
 
 export const workerClips = {
+  ...techniqueClips({ guard, punchDrive, punchStrike, punchRecoil, kickLoad, kickChamber, kickRecoil, turnIn, turnChamber, hook }),
   guard,
   crouch,
   leap,
@@ -472,10 +590,26 @@ export const workerClips = {
   ],
   punch: [
     [0, guard],
-    [0.14, punchCoil],
-    [0.29, punchStrike],
-    [0.41, punchFollow],
-    [0.60, { ...guard, pelvisPos: [0, 0.85, 0.04], spineRot: [10, 28, 0] }],
+    [0.15, punchCoil],
+    [0.23, punchDrive],
+    [0.34, punchStrike],
+    [0.405, punchFollow],
+    // The missed punch carries him down over the leading knee. The
+    // free arm swings back and the tie catches up on the rebound.
+    [0.55, { ...punchFollow, pelvisPos: [-.015, .58, .22], spineRot: [38, 32, -11],
+      rightUpperArmRot: [-76, 8, -32], rightElbowBend: 19, leftElbowBend: 54,
+      headRot: [-33, -62, 0], tiePitch: 74, tieRoll: -9 }],
+    [0.68, punchRecoil],
+    [0.8, { ...guard, pelvisPos: [0, 0.769, 0.031], tiePitch: 15, tieRoll: 9 }],
+    [1, guard],
+  ],
+  hookPunch: [
+    [0, guard],
+    [0.16, hookLoad],
+    [0.26, hookTurn],
+    [0.38, hookStrike],
+    [0.52, hookFollow],
+    [0.75, { ...guard, pelvisPos: [0, 0.74, 0.05], tiePitch: 13, tieRoll: -16 }],
     [1, guard],
   ],
   kick: [
@@ -483,11 +617,14 @@ export const workerClips = {
     [0.105, kickLoad],
     [0.23, kickChamber],
     [0.29, { ...kickChamber, pelvisRot: [-6, -46, 17], leftFootTarget: [0.13, 1.02, 0.59],
-      leftFootRot: [13, 0, -10], leftKneePole: [0.4, 1, -0.2] }],
+      leftFootRot: [13, 0, -10], leftKneePole: [0.4, 1, -0.2],
+      rightUpperArmRot: [46, 28, -29], rightElbowBend: 79 }],
     [0.36, kickPeak],
-    [0.48, { ...kickPeak, pelvisRot: [-12, -60, 25], leftFootTarget: [0.015, 1.577, 0.813],
-      leftFootRot: [-79, -8, -15], tieRoll: 12 }],
-    [0.625, kickRecoil],
+    [0.48, { ...kickPeak, pelvisRot: [-12, -60, 25], leftFootTarget: [0.02, 1.65, 0.652],
+      leftFootRot: [-79, -8, -15], tiePitch: 54, tieRoll: 12 }],
+    [0.625, { ...kickRecoil, spineRot: [-16, 19, -4], leftUpperArmRot: [-73, 12, 73],
+      leftElbowBend: 22, rightUpperArmRot: [45, 24, -84], rightElbowBend: 15,
+      rightHandOpen: true, tiePitch: 42 }],
     [0.745, { ...kickLoad, leftFootTarget: [0.15, 0.23, 0.385], leftFootRot: [12, 5, 0],
       leftUpperArmRot: [-5, 20, 42], leftElbowBend: 46, tiePitch: 26 }],
     [0.83, { ...guard, pelvisPos: [0, 0.695, 0.065], spineRot: [17, -6, 2], tiePitch: 23 }],
@@ -500,11 +637,12 @@ export const workerClips = {
     [0.35, { ...hook, pelvisRot: [15, -174, -18], rightFootTarget: [0.57, 1.29, 0.82],
       rightKneePole: [0.5, -0.6, -1] }],
     [0.42, hook],
-    [0.52, { ...hook, pelvisRot: [14, -225, -18], rightFootTarget: [-0.49, 1.52, 0.72],
-      rightFootRot: [46, -224, -16], leftFootRot: [0, -216, 0] }],
+    [0.52, { ...hook, pelvisRot: [14, -225, -18], rightFootTarget: [-0.412, 1.523, 0.678],
+      rightKneePole: [-0.12, 0.47, -0.95], rightFootRot: [46, -224, -16], leftFootRot: [0, -216, 0] }],
     [0.67, turnOut],
     [0.83, turnLand],
-    [1, { ...guard, pelvisRot: [3, -391, 0], leftFootRot: [0, -351, 0], rightFootRot: [0, -414, 0] }],
+    [1, { ...guard, pelvisRot: afterTurn(guard.pelvisRot),
+      leftFootRot: afterTurn(guard.leftFootRot), rightFootRot: afterTurn(guard.rightFootRot) }],
   ],
   special: [
     [0, guard],

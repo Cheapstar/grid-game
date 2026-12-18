@@ -26,21 +26,78 @@ function polygon(c, count, outer, inner, fill, variance = 0) {
   c.fill();
 }
 
-export function marker(c, game, scale) {
-  // Short arcs follow the edge of the light cast on the ground.
+// Project the pose along the overhead light onto the wet ground. Stroke
+// overlapping limbs opaquely in one path so joints don't darken twice.
+export function castShadow(c, joints, projectFloor, scale, opacity) {
+  const project = joint => {
+    const p = projectFloor(joint);
+    const rise = Math.max(0, joint.y - .06) * scale;
+    return [p.x - rise * .19, (p.y + rise * .14) / .42];
+  };
+  c.save();
+  c.scale(1, .42);
+  c.beginPath();
+  function limb(from, to, radius) {
+    const [x, y] = project(from);
+    const [u, v] = project(to);
+    const r = radius * scale;
+    const a = Math.atan2(v - y, u - x) - Math.PI / 2;
+    c.moveTo(u + r * Math.cos(a), v + r * Math.sin(a));
+    c.arc(u, v, r, a, a + Math.PI);
+    c.arc(x, y, r, a + Math.PI, a + tau);
+    c.closePath();
+  }
+  limb(joints.pelvis, joints.chest, .16);
+  limb(joints.chest, joints.head, .128);
+  for (const side of ['left', 'right']) {
+    const j = key => joints[side + key];
+    limb(j('Shoulder'), j('Elbow'), .089);
+    limb(j('Elbow'), j('Wrist'), .062);
+    limb(j('Hip'), j('Knee'), .102);
+    limb(j('Knee'), j('Ankle'), .09);
+    limb(j('Ankle'), j('Toe'), .073);
+  }
+  c.fillStyle = '#030d10';
+  c.globalAlpha = opacity * .81;
+  c.fill();
+  c.restore();
+}
+
+// The stars follow the fallen worker's head and disappear as he sits up.
+export function dizzyStars(c, t) {
+  const u = (t - .49) / .27;
+  c.globalAlpha = clamp(u * 8) * clamp((1 - u) * 5);
+  c.strokeStyle = '#ffd26a';
+  c.lineWidth = 1.1;
+  c.beginPath();
+  c.ellipse(0, 0, 19, 5, -.14, u * tau, u * tau + 4.6);
+  c.stroke();
+  for (let i = 0; i < 3; i++) {
+    const a = tau * (u + i / 3);
+    c.save();
+    c.translate(19 * Math.cos(a), 6 * Math.sin(a) - 3 * Math.cos(a));
+    c.rotate(a * 2);
+    polygon(c, 5, 5.4, 2.4, '#ffda61');
+    c.restore();
+  }
+}
+
+export function marker(c, game, scale, showRig) {
   c.scale(scale,scale);
-  c.shadowColor = '#16daff';
-  c.shadowBlur = 10;
-  ellipse(c,0,0,64,24,'#23d4ff15');
-  ellipse(c,0,0,64,24,'#6cf4ff',1.8);
-  c.shadowBlur = 0;
-  c.strokeStyle = '#ecffff';
-  c.lineWidth = 3;
-  for (let i=0;i<3;i++) {
-    const a = game.time*.48+i*tau/3;
-    c.beginPath();
-    c.ellipse(0,0,64,24,0,a,a+.23);
-    c.stroke();
+  if (showRig) {
+    c.shadowColor = '#16daff';
+    c.shadowBlur = 10;
+    ellipse(c,0,0,64,24,'#23d4ff15');
+    ellipse(c,0,0,64,24,'#6cf4ff',1.8);
+    c.shadowBlur = 0;
+    c.strokeStyle = '#ecffff';
+    c.lineWidth = 3;
+    for (let i=0;i<3;i++) {
+      const a = game.time*.48+i*tau/3;
+      c.beginPath();
+      c.ellipse(0,0,64,24,0,a,a+.23);
+      c.stroke();
+    }
   }
   if (game.landing > 0 || game.mode === 'slide') {
     const motion = game.landing || 1-(game.time*4)%1;
@@ -58,16 +115,17 @@ export function marker(c, game, scale) {
 
 // Contact shadows and small puddle splashes follow the actual projected
 // shoe, including the roll onto the toe just before takeoff.
-export function footContact(c, heel, toe, clearance, phase) {
+export function footContact(c, heel, toe, clearance, phase, scale) {
   const weight = clamp(1 - clearance / 0.16);
   if (!weight) return;
   const x = heel.x * 0.6 + toe.x * 0.4;
   const y = heel.y * 0.6 + toe.y * 0.4;
   c.save();
   c.translate(x, y);
+  c.scale(scale, scale);
   c.save();
   c.rotate(Math.atan2(toe.y - heel.y, toe.x - heel.x));
-  c.scale(0.6 + Math.hypot(toe.x - heel.x, toe.y - heel.y) / 40, 0.35);
+  c.scale(0.6 + Math.hypot(toe.x - heel.x, toe.y - heel.y) / (40 * scale), 0.35);
   c.globalAlpha = weight;
   const shade = c.createRadialGradient(0, 0, 1, 0, 0, 21);
   shade.addColorStop(0, '#02060a');
@@ -88,6 +146,34 @@ export function footContact(c, heel, toe, clearance, phase) {
   c.restore();
 }
 
+// Tapered strips offset along the screen-space normal of the sampled swing.
+export function brushTrail(c, path, elapsed, kick) {
+  c.globalAlpha = clamp((0.12 - elapsed) / 0.09) * clamp((elapsed + 0.105) / 0.065);
+  const last = path.length - 1;
+  const pen = path.map((p, i) => {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(last, i + 1)];
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { p, nx: (a.y - b.y) / d, ny: (b.x - a.x) / d, taper: Math.sin(Math.PI * i / last) };
+  });
+  const stroke = (offset, width, color) => {
+    c.beginPath();
+    for (const side of [1, -1]) {
+      for (let i = 0; i <= last; i++) {
+        const { p, nx, ny, taper } = pen[side > 0 ? i : last - i];
+        const r = offset * (0.52 + 0.48 * taper) + width * side * taper;
+        c.lineTo(p.x + nx * r, p.y + ny * r);
+      }
+    }
+    c.fillStyle = color;
+    c.fill();
+  };
+  stroke(-6, 4.5, '#291420c0');
+  stroke(-6, 3.2, '#ffad54');
+  stroke(-7, 1.7, '#fff7ca');
+  stroke(kick ? 4 : 7, 1.2, '#fff3be');
+  stroke(-13, 0.8, '#ffdf95');
+}
+
 export function burst(c, game) {
   const {hit, power, impactDir} = game;
   const t = 1-hit;
@@ -98,7 +184,7 @@ export function burst(c, game) {
   if (t < .3) {
     c.save();
     c.globalAlpha = clamp(1-t*4);
-    const r = (.74 + t * 2.5)*power;
+    const r = (.74 + t * 2.5) * power * (game.strikeContact ? 0.65 : 1);
     c.scale(r,r*.94);
     c.rotate(.13);
     polygon(c, 13, 64, 18, '#ed3919',.51);
@@ -169,9 +255,10 @@ function page(c, n) {
 }
 
 // The office worker charges a blast and sends a stack of unpaid invoices flying.
-export function paperwork(c, t) {
+export function paperwork(c, t, scale) {
   if (t < .5) {
     const energy = clamp((t-.12)*3.4);
+    c.scale(scale, scale);
     c.translate(-29,-75);
     c.rotate(-t*9);
     c.globalAlpha = energy;
@@ -183,7 +270,7 @@ export function paperwork(c, t) {
     return;
   }
   const u = (t-.5)*2;
-  c.translate(97,-91);
+  c.translate(97 * scale, -91 * scale);
   c.globalAlpha = clamp((1-u)*2.6);
   if (u < .5) {
     c.save();

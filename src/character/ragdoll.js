@@ -8,6 +8,7 @@ import {
   normQuat,
   quatFromAxisAngle,
   rotateVec,
+  solveJoints,
 } from './rig.js';
 
 const RAGDOLL_GROUPS = interactionGroups(COLLISION_GROUPS.RAGDOLL, COLLISION_GROUPS.WORLD);
@@ -519,33 +520,9 @@ export class RagdollSimulation {
     });
     const toLocalQuat = wq => normQuat(mulQuat(qYawInv, wq));
 
-    const chestHalf = d.spineLength * 0.5;
-    const thighHalf = d.thighLength * 0.5;
-    const shinHalf = d.shinLength * 0.5;
-    const footHalf = d.footLength * 0.5;
-    const upperHalf = d.upperArmLength * 0.5;
-    const foreHalf = d.forearmLength * 0.5;
-
-    const joints = {
-      pelvis: toLocal(this.bodies.pelvis.translation()),
-      chest: toLocal(bodyWorldPoint(this.bodies.chest, { x: 0, y: chestHalf, z: 0 })),
-      head: toLocal(this.bodies.head.translation()),
-      leftShoulder: toLocal(bodyWorldPoint(this.bodies.chest, { x: d.shoulderHalfSpan, y: chestHalf - 0.02, z: 0 })),
-      leftElbow: toLocal(bodyWorldPoint(this.bodies.leftUpperArm, { x: 0, y: -upperHalf, z: 0 })),
-      leftWrist: toLocal(bodyWorldPoint(this.bodies.leftForearm, { x: 0, y: -foreHalf, z: 0 })),
-      rightShoulder: toLocal(bodyWorldPoint(this.bodies.chest, { x: -d.shoulderHalfSpan, y: chestHalf - 0.02, z: 0 })),
-      rightElbow: toLocal(bodyWorldPoint(this.bodies.rightUpperArm, { x: 0, y: -upperHalf, z: 0 })),
-      rightWrist: toLocal(bodyWorldPoint(this.bodies.rightForearm, { x: 0, y: -foreHalf, z: 0 })),
-      leftHip: toLocal(bodyWorldPoint(this.bodies.pelvis, { x: d.hipOffsetX, y: d.hipOffsetY, z: 0 })),
-      leftKnee: toLocal(bodyWorldPoint(this.bodies.leftThigh, { x: 0, y: -thighHalf, z: 0 })),
-      leftAnkle: toLocal(bodyWorldPoint(this.bodies.leftShin, { x: 0, y: -shinHalf, z: 0 })),
-      leftToe: toLocal(bodyWorldPoint(this.bodies.leftFoot, { x: 0, y: -d.ankleHeight * 0.4, z: footHalf })),
-      rightHip: toLocal(bodyWorldPoint(this.bodies.pelvis, { x: -d.hipOffsetX, y: d.hipOffsetY, z: 0 })),
-      rightKnee: toLocal(bodyWorldPoint(this.bodies.rightThigh, { x: 0, y: -thighHalf, z: 0 })),
-      rightAnkle: toLocal(bodyWorldPoint(this.bodies.rightShin, { x: 0, y: -shinHalf, z: 0 })),
-      rightToe: toLocal(bodyWorldPoint(this.bodies.rightFoot, { x: 0, y: -d.ankleHeight * 0.4, z: footHalf })),
-    };
-
+    // Rapier allows small anchor errors under impulse. Use its body rotations
+    // and root translation to keep the visible limbs connected on hard landings.
+    const pelvis = toLocal(this.bodies.pelvis.translation());
     const orientations = {};
     for (const name of PHYSICS_BODIES) {
       orientations[name] = toLocalQuat(this.bodies[name].rotation());
@@ -555,7 +532,7 @@ export class RagdollSimulation {
     const speed = Math.hypot(pVel.x, pVel.y, pVel.z);
 
     return {
-      joints,
+      joints: solveJoints(pelvis, orientations, d),
       orientations,
       tiePitch: prevPose?.tiePitch ?? 12,
       tieRoll: prevPose?.tieRoll ?? 0,

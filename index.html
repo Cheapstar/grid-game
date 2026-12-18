@@ -34,6 +34,9 @@
       <div class="tools">
         <div class="hits"><output id="hits">00</output> Hits</div>
         <button id="speed" title="Slow motion (Z)" aria-label="Slow motion" aria-pressed="false">1×</button>
+        <button id="close-up" title="Close-up camera (X)" aria-label="Close-up camera" aria-pressed="false" aria-keyshortcuts="X">
+          <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="M15.5 15.5 21 21M7.5 10.5h6M10.5 7.5v6"/></svg>
+        </button>
         <button id="rig-toggle" title="Show rig (V)" aria-label="Show rig" aria-pressed="false" aria-keyshortcuts="V" aria-controls="rig-panel">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5.7 16.5 10 7.7M13.3 7.2l5.1 5.4"/>
@@ -70,22 +73,31 @@
         </div>
       </div>
       <div class="group"><h2>Parkour</h2><div class="actions" id="parkour"></div></div>
-      <div class="group"><h2>Combat</h2><div class="actions" id="combat"></div></div>
+      <div class="group"><h2>Combat <button id="open-moves" aria-haspopup="dialog" aria-controls="move-list">Moves <kbd>T</kbd></button></h2><div class="actions" id="combat"></div></div>
       <div class="group"><h2>Specials</h2><div class="actions" id="specials"></div></div>
     </section>
+    <dialog id="move-list" aria-labelledby="moves-title">
+      <div class="menu-body">
+        <div class="pause-head"><h2 id="moves-title">Move list</h2><button id="close-moves">Back <kbd>Esc</kbd></button></div>
+        <p>Pick a move to perform it. The same shortcuts work during training. Aerial kicks include takeoff and landing.</p>
+        <div id="move-groups"></div>
+      </div>
+    </dialog>
     <dialog id="menu" aria-labelledby="menu-title">
       <div class="menu-body">
         <div class="pause-head"><h2 id="menu-title">Paused</h2><button id="resume">Resume <kbd>Esc</kbd></button></div>
-        <p>Stand beside the red bag to land a strike. Press K again as the high kick connects to follow with a spinning hook kick. Press E near a crate to leap onto it, then Q to drop. Both specials recharge when the five bars above the worker refill.</p>
+        <p>Stand beside the red bag to land a strike. Tap J twice for a straight punch and a left hook. Tap K twice for a high kick and a spinning hook kick. Press E near a crate to leap onto it, then Q to drop. Both specials recharge when the five bars above the worker refill.</p>
         <div class="shortcuts">
+          <span><kbd>T</kbd> Move list</span><span><kbd>G</kbd> Trip &amp; slip</span>
           <span><kbd>WASD</kbd> or arrows to move</span><span><kbd>Shift</kbd> Run</span>
+          <span><kbd>X</kbd> Close-up</span><span><kbd>J J</kbd> / <kbd>K K</kbd> Combos</span>
           <span><kbd>V</kbd> Show rig</span><span><kbd>B</kbd> Test impact</span>
           <span><kbd>Z</kbd> Slow motion</span><span><kbd>M</kbd> Sound</span>
           <span><kbd>R</kbd> Reset</span><span><kbd>F</kbd> Fullscreen</span>
         </div>
         <details id="reference">
           <summary>Original artwork</summary>
-          <img loading="lazy" src="./concept/character_artystyle.png" alt="Office worker character and animation studies">
+          <img loading="lazy" src="./concept/CharacterArt.png" alt="Office worker character and animation studies">
           <img loading="lazy" src="./concept/background.png" alt="Night street artwork">
         </details>
       </div>

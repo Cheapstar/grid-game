@@ -5,6 +5,13 @@ import { defaultCharacter } from './characters/index.js';
 
 export const dt = 1 / 60;
 export const px = 80;
+// Shared by the body, foot planting and strike contact in the alley.
+export const modelScale = .84;
+// The alley and the silhouette use different orthographic elevations.
+export const pitch = 23 * Math.PI / 180;
+const depthScale = (2 / 3) / Math.sin(pitch);
+const bagRadius = 0.33;
+const bagHeight = 1.76;
 export const elevation = Math.sqrt(5) / 3;
 export const start = { x: 754, y: 525 };
 const root = Math.SQRT1_2;
@@ -54,8 +61,8 @@ function createStreet(world) {
   box(0, 0, 30, 30, 1, 0);
   ledges.forEach(o => box(o.x, o.z, o.w, o.d, o.h, o.h));
   world.createCollider(
-    RAPIER.ColliderDesc.cylinder(0.88, 0.33)
-      .setTranslation(bag.x, 0.88, bag.z)
+    RAPIER.ColliderDesc.cylinder(bagHeight / 2, bagRadius)
+      .setTranslation(bag.x, bagHeight / 2, bag.z)
       .setCollisionGroups(WORLD_GROUPS)
       .setSolverGroups(WORLD_GROUPS),
   );
@@ -92,36 +99,42 @@ const arena = {
       .filter(p => !ledges.some(o => footprint(p, o, 0.34)) && distance(p, bag) > 0.8)
       .sort((a, b) => distance(a, { x: 0, z: 0 }) - distance(b, { x: 0, z: 0 }))[0];
   },
-  findBraceSpot(pos, dir, name) {
-    const dx = bag.x - pos.x;
-    const dz = bag.z - pos.z;
-    const dist = Math.hypot(dx, dz);
-    const maxRange = name === 'special' ? 4.8 : 2.15;
-    const p = project(pos);
-    const b = project(bag);
-    const screenDy = Math.abs(b.y - p.y);
-    if (dist <= maxRange && screenDy < (name === 'special' ? 90 : 72)) {
-      const yaw = Math.atan2(dx, dz);
-      const nx = dx / (dist || 1);
-      const nz = dz / (dist || 1);
-      // Close the gap during the kick load so the extended shoe meets the bag.
-      const idealDist = name === 'kick' ? 1.51 : 1.42;
-      const brace = dist < idealDist || name === 'stamp' || name === 'kick'
-        ? { x: bag.x - nx * idealDist, z: bag.z - nz * idealDist }
-        : null;
-      return { yaw, brace };
-    }
-    return null;
+  strideDistance({ x, z }) {
+    // Convert ground travel to model metres to keep a planted shoe stationary.
+    const across = (x - z) * root;
+    const depth = (x + z) * root * depthScale;
+    return Math.hypot(across, depth) / modelScale;
   },
-  checkStrike(pos, dir, name, yaw = 0) {
-    const special = name === 'special';
+  findBraceSpot(pos, name, point) {
     const dx = bag.x - pos.x;
     const dz = bag.z - pos.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.05 || dist > (special ? 5.1 : 2.25) || pos.y > 0.35) return false;
-    const align = (dx / dist) * Math.sin(yaw) + (dz / dist) * Math.cos(yaw);
-    if (name === 'kick') return dist < 1.63 && align > 0.94;
-    return align > 0.35;
+    const special = name === 'special';
+    if (dist < 0.05 || dist > (special ? 4.8 : 2.15)) return null;
+    if (Math.abs(project(bag).y - project(pos).y) >= (special ? 90 : 72)) return null;
+
+    // Subtract the angle of the actual knuckles/heel from the target bearing.
+    // Leave a few centimetres of follow-through inside the front of the bag.
+    const yaw = Math.atan2(dx, dz) - (point ? Math.atan2(point.x, point.z) : 0);
+    const reach = point ? Math.hypot(point.x, point.z) * modelScale + bagRadius - 0.04 : 1.42;
+    const brace = special && dist >= reach ? null : {
+      x: bag.x - dx / dist * reach, z: bag.z - dz / dist * reach,
+    };
+    return { yaw, brace };
+  },
+  checkStrike(pos, name, yaw, point, airborneStrike) {
+    const dx = bag.x - pos.x;
+    const dz = bag.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.05 || dist > (name === 'special' ? 5.1 : 2.25) || (!airborneStrike && pos.y > 0.35)) return false;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    if (point) {
+      const x = (cos * point.x + sin * point.z) * modelScale;
+      const z = (cos * point.z - sin * point.x) * modelScale;
+      const height = pos.y + point.y * modelScale;
+      return height >= 0 && height <= bagHeight && Math.hypot(dx - x, dz - z) <= bagRadius;
+    }
+    return (dx * sin + dz * cos) / dist > 0.35;
   },
 };
 
@@ -142,7 +155,12 @@ export class Game {
   get stride() { return this.player.stride; }
   get dir() { return this.player.dir; }
   get yaw() { return this.player.yaw; }
-  get displayYaw() { return this.player.displayYaw; }
+  get displayYaw() {
+    if (this.mode !== 'walk' && this.mode !== 'run') return this.player.displayYaw;
+    // Resolve the stride direction in the same projection as strideDistance.
+    const a = this.player.yaw - Math.PI / 4;
+    return Math.PI / 4 + Math.atan2(Math.sin(a), Math.cos(a) * depthScale);
+  }
   get back() { return this.player.back; }
   get time() { return this.player.time; }
   get mode() { return this.player.mode; }
@@ -154,7 +172,7 @@ export class Game {
   get power() { return this.player.power; }
   get impactDir() { return this.player.impactDir; }
   get impactMove() { return this.player.impactMove; }
-  get kickContact() { return this.player.kickContact; }
+  get strikeContact() { return this.player.strikeContact; }
   get recharge() { return this.player.recharge; }
   get landing() { return this.player.landing; }
   get hint() { return this.player.hint; }

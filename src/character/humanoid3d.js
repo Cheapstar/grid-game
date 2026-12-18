@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { PHYSICS_BODIES } from './rig.js';
+import { CharacterSkeleton } from './skeleton.js';
 import { createInkOutlineMaterial, createOutlinedMesh, createSlamDunkMaterial } from './cel-shader.js';
 import { loft, panel } from './geometry.js';
+import { paintedTexture } from './cloth.js';
+import { buildHand } from './hands.js';
 import { buildHead } from './head.js';
 
 function latheSegment(points, radialSegs = 14) {
@@ -37,12 +39,12 @@ function buildTaperedCrescent(radius, maxWidth, startAng, sweep, segs = 28) {
   return geo;
 }
 
-// Builds a sculpted 3D cel-shaded humanoid character matching Takehiko Inoue proportions.
+// Mesh groups use the same local coordinate system as the shared rig.
 export class Humanoid3D {
   constructor(profile) {
-    this.profile = profile;
     this.root = new THREE.Group();
-    this.bones = {};
+    this.rig = new CharacterSkeleton(this.root, profile);
+    this.bones = this.rig.bones;
 
     const pal = {
       skin: '#ebb182',
@@ -66,64 +68,106 @@ export class Humanoid3D {
       ...(profile.palette || {}),
     };
 
-    const outBody = createInkOutlineMaterial(0.0085, pal.ink);
-    const outFine = createInkOutlineMaterial(0.004, pal.ink);
+    const outBody = createInkOutlineMaterial(.0105, pal.ink);
+    const outFine = createInkOutlineMaterial(.0048, pal.ink);
 
     const matSkin = createSlamDunkMaterial({ color: pal.skin, shadowColor: pal.skinShadow, deepShadowColor: pal.skinDeep, inkColor: pal.ink });
     const matShirt = createSlamDunkMaterial({ color: pal.shirt, shadowColor: pal.shirtShadow, deepShadowColor: pal.shirtDeep, inkColor: pal.ink, hatchStrength: 0.78 });
     const matPants = createSlamDunkMaterial({ color: pal.pants, shadowColor: pal.pantsShadow, deepShadowColor: pal.pantsDeep, inkColor: pal.ink, hatchStrength: 0.85 });
-    const matTie = createSlamDunkMaterial({ color: pal.tie, shadowColor: pal.tieShadow, inkColor: pal.ink });
+    const painted = (material, part) => {
+      const result = material.clone();
+      result.uniforms.uUseMap.value = 1;
+      result.uniforms.uMap.value = paintedTexture(part, pal);
+      return result;
+    };
+    const cotton = painted(matShirt, 'shirt');
+    const sleeves = painted(matShirt, 'sleeve');
+    const trousers = painted(matPants, 'thigh');
+    const calves = painted(matPants, 'shin');
+    const matTie = createSlamDunkMaterial({ color: pal.tie, shadowColor: pal.tieShadow, inkColor: pal.ink, threshold: .08 });
     const matHair = createSlamDunkMaterial({ color: pal.hair, shadowColor: pal.hairShadow, deepShadowColor: '#09070a', inkColor: pal.ink, hatchStrength: 0.45 });
     const matShoe = createSlamDunkMaterial({ color: pal.shoe, shadowColor: pal.shoeShadow, inkColor: pal.ink, hatchStrength: 0.5 });
+    const forearm = painted(matSkin, 'forearm');
+    const leather = painted(matShoe, 'shoe');
     const matBelt = createSlamDunkMaterial({ color: pal.belt, shadowColor: '#100b0c', inkColor: pal.ink });
     const matGold = createSlamDunkMaterial({ color: pal.gold, shadowColor: '#997538', inkColor: pal.ink, hatchStrength: 0.25 });
 
+    const matUnder = createSlamDunkMaterial({ color: '#593224', shadowColor: '#2c1917' });
+    const matInner = createSlamDunkMaterial({ color: '#aa5937', shadowColor: '#663220', deepShadowColor: '#441e18' });
+    const matStitch = createSlamDunkMaterial({ color: '#765044', shadowColor: '#382425' });
+    const matRoll = createSlamDunkMaterial({ color: '#e2ac81', shadowColor: '#916b55', deepShadowColor: '#55403b' });
     const d = profile.dimensions;
-    for (const name of PHYSICS_BODIES) {
-      const g = new THREE.Group();
-      this.bones[name] = g;
-      this.root.add(g);
-    }
+    const smooth = THREE.MathUtils.smoothstep;
+    const pair = (a, b, t) => [[a, 1 - t], [b, t]];
 
     const hips = this.bones.pelvis;
-    hips.add(createOutlinedMesh(loft([
+    const seat = loft([
       [-0.098, 0.03, 0.052], [-0.079, 0.126, 0.095, -0.012],
       [-0.025, 0.168, 0.127, -0.01], [0.057, 0.155, 0.11], [0.077, 0.114, 0.08],
-    ]), matPants, outBody));
+    ]);
+    this.rig.skin(seat, matPants, outBody, 'pelvis', (y, x) => {
+      const flex = .38 * smooth(-y, -.045, .085) * smooth(Math.abs(x), .018, .095);
+      return pair('pelvis', x > 0 ? 'leftThigh' : 'rightThigh', flex);
+    }, 'seat');
     const belt = createOutlinedMesh(new THREE.CylinderGeometry(0.159, 0.162, 0.04, 24), matBelt, outFine);
     belt.scale.z = 0.74;
     belt.position.y = 0.06;
-    const buckle = createOutlinedMesh(new THREE.BoxGeometry(0.059, 0.043, 0.012), matGold, outFine);
+    const buckle = createOutlinedMesh(new THREE.BoxGeometry(0.072, 0.049, 0.012), matGold, outFine);
     buckle.position.set(0, 0.06, 0.121);
-    const inset = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.014), matBelt);
+    const inset = new THREE.Mesh(new THREE.BoxGeometry(0.059, 0.035, 0.014), matBelt);
     inset.position.set(0, 0.06, 0.123);
     hips.add(belt, buckle, inset);
 
-    const shirt = this.bones.chest;
+    for (const x of [-0.092, 0.092]) {
+      const loop = createOutlinedMesh(new THREE.BoxGeometry(0.017, 0.062, 0.027), matPants, outFine);
+      loop.position.set(x, 0.057, 0.096);
+      loop.rotation.y = Math.sign(x) * 0.53;
+      hips.add(loop);
+    }
+
+    // Rigid collar and tie share the chest frame, with their pattern origin
+    // at the waist. The shirt itself bends through three spine influences.
+    const shirt = new THREE.Group();
+    shirt.position.y = -this.rig.rest.chest.y;
+    this.bones.chest.add(shirt);
     // Loose cotton tucked at the waistband, with uneven gathers on both sides.
     const chestGeo = loft([
-      [0.002, 0.117, 0.084], [0.076, 0.142, 0.101], [0.103, 0.165, 0.117],
-      [0.119, 0.152, 0.104], [0.157, 0.164, 0.117], [0.18, 0.157, 0.111],
-      [0.33, 0.185, 0.126], [0.406, 0.191, 0.109], [0.445, 0.152, 0.091],
-      [0.472, 0.067, 0.072], [0.475, 0.001, 0.001],
+      [0.002, 0.117, 0.084], [0.076, 0.142, 0.101], [0.103, 0.174, 0.118],
+      [0.119, 0.152, 0.104], [0.157, 0.177, 0.122], [0.18, 0.157, 0.111],
+      [0.33, 0.199, 0.135], [0.414, 0.199, 0.121], [0.464, 0.171, 0.097],
+      [0.498, 0.078, 0.076], [0.501, 0.001, 0.001],
     ], 28, (p, a, row) => {
       if (row >= 2 && row <= 5) {
         p.y += 0.017 * Math.sin(3 * a + row * 0.6);
         p.x += 0.009 * Math.cos(5 * a - row * 0.4);
       }
       if (row >= 5 && row <= 7) p.z += 0.005 * Math.sin(7 * a);
+      if (row >= 8) p.y -= .064 * Math.max(0, 1 - Math.abs(a) / .93);
     });
-    shirt.add(createOutlinedMesh(chestGeo, matShirt, outBody));
+    this.rig.skin(chestGeo, cotton, outBody, 'pelvis', (y, x) => {
+      if (y < .16) return pair('pelvis', 'spine', smooth(y, .05, .16));
+      const shoulder = smooth(y, .28, .43) * smooth(Math.abs(x), .07, .18) * .55;
+      const chest = smooth(y, .16, .32);
+      return [['spine', 1 - chest], ['chest', chest - shoulder],
+        [x > 0 ? 'leftClavicle' : 'rightClavicle', shoulder]];
+    });
 
-    const collar = createOutlinedMesh(new THREE.CylinderGeometry(0.08, 0.1, 0.053, 16), matShirt, outFine);
-    collar.position.set(0, 0.455, 0.006);
-    shirt.add(collar);
+    // Open shirt, with the shaded neck visible through the V. The two
+    // triangular collar points turn back over the knot.
+    const throat = loft([
+      [.392, .004, .008, .14], [.426, .035, .022, .113],
+      [.445, .056, .041, .064], [.478, .052, .046, .014],
+      [.505, .044, .042, .004], [.526, .02, .02],
+    ], 16);
+    shirt.add(createOutlinedMesh(throat, matInner, outFine));
     for (const s of [-1, 1]) {
       const point = createOutlinedMesh(panel([
-        [0.004 * s, 0.012], [0.059 * s, 0.048], [0.101 * s, 0.01], [0.061 * s, -0.058],
-      ]), matShirt, outFine);
-      point.rotation.set(-0.37, s * 0.28, 0);
-      point.position.set(0, 0.427, 0.115);
+        [.011 * s, -.006], [.047 * s, .056], [.047 * s, .123],
+        [.077 * s, .108], [.097 * s, .051], [.127 * s, -.032],
+        [.059 * s, .008], [.037 * s, -.013],
+      ]), matRoll, outFine);
+      point.rotation.set(-.68, s * .42, s * .05);
+      point.position.set(0, .446, .154);
       shirt.add(point);
     }
 
@@ -131,99 +175,108 @@ export class Humanoid3D {
       [-0.038, 0.044], [0.038, 0.044], [0.038, -0.026], [0, -0.044], [-0.038, -0.026],
     ]), matShirt, outFine);
     pocket.rotation.set(0.07, 0.38, 0);
-    pocket.position.set(0.09, 0.286, 0.111);
+    pocket.position.set(0.09, 0.286, 0.12);
+    const welt = new THREE.Mesh(new THREE.BoxGeometry(.074, .0025, .002), matStitch);
+    welt.position.set(0, .027, .009);
+    pocket.add(welt);
     shirt.add(pocket);
 
-    const knot = createOutlinedMesh(new THREE.CylinderGeometry(0.03, 0.017, 0.043, 6), matTie, outFine);
-    knot.position.set(0, 0.415, 0.133);
+    const knot = createOutlinedMesh(new THREE.CylinderGeometry(0.036, 0.02, 0.047, 6), matTie, outFine);
+    knot.position.set(0, 0.426, 0.163);
     shirt.add(knot);
     this.tieUpper = new THREE.Group();
-    this.tieUpper.position.set(0, 0.397, 0.138);
+    this.tieUpper.position.set(0, 0.407, 0.163);
     const tieMid = createOutlinedMesh(panel([
-      [-0.013, 0], [0.013, 0], [0.025, -0.165], [-0.025, -0.165],
+      [-.017, 0], [.017, 0], [.008, -.167], [-.043, -.167],
     ]), matTie, outFine);
-    this.tieUpper.add(tieMid);
+    const crease = new THREE.Mesh(panel([
+      [-.011, 0], [.005, 0], [-.003, -.057], [-.003, -.021],
+    ], .001), matUnder);
+    crease.position.z = .008;
+    // Asymmetric facets on the satin fold below the knot.
+    const glint = new THREE.Mesh(panel([
+      [.006, -.006], [.014, -.002], [.008, -.093], [-.004, -.121],
+    ], .001), createSlamDunkMaterial({ color: '#a14643', shadowColor: '#66252a' }));
+    glint.position.z = .007;
+    this.tieUpper.add(tieMid, crease, glint);
     this.tieLower = new THREE.Group();
-    this.tieLower.position.y = -0.162;
+    this.tieLower.position.set(-.021, -.162, .003);
     this.tieLower.add(createOutlinedMesh(panel([
-      [-0.025, 0], [0.025, 0], [0.034, -0.108], [0, -0.145], [-0.034, -0.108],
+      [-.022, 0], [.029, 0], [.021, -.134], [-.022, -.178], [-.057, -.123],
     ]), matTie, outFine));
     this.tieUpper.add(this.tieLower);
     shirt.add(this.tieUpper);
 
-    this.updateHead = buildHead(this.bones.head, pal, {
+    this.updateHead = buildHead(this.rig, pal, {
       skin: matSkin, hair: matHair, fine: outFine, ink: outBody,
     });
 
-    // Arms (Rolled sleeves + forearms + wristwatch + switchable Fist / Open Pak Mei Palm)
+    // Rolled cotton sleeves and exposed forearms.
     this.hands = {};
     for (const side of ['left', 'right']) {
       const upperGroup = this.bones[`${side}UpperArm`];
       const uLen = d.upperArmLength;
       const sleeveGeo = loft([
-        [-0.24, 0.049, 0.049], [-0.214, 0.073, 0.071], [-0.178, 0.081, 0.08],
-        [-0.161, 0.065, 0.064], [-0.132, 0.073, 0.076], [-0.045, 0.078, 0.085],
-        [0.011, 0.075, 0.076], [0.047, 0.051, 0.055], [0.057, 0.001, 0.001],
+        [-.264, .058, .056], [-.226, .089, .088], [-.203, .11, .108],
+        [-.165, .081, .079], [-.142, .098, .098], [-.045, .097, .102],
+        [0.011, 0.089, 0.089], [0.057, 0.055, 0.059], [0.069, 0.001, 0.001],
       ], 16, (p, a, row) => {
-        if (row >= 2 && row <= 4) p.y += Math.sin(a * 2 + row) * 0.013;
+        if (row >= 1 && row <= 4) {
+          p.y += Math.sin(a * 2 + row) * .023;
+          p.x += .009 * Math.cos(4 * a - row);
+        }
       });
-      const cuff = createOutlinedMesh(new THREE.CylinderGeometry(0.08, 0.073, 0.058, 16), matShirt, outFine);
-      cuff.position.y = -0.227;
-      cuff.rotation.x = 0.08;
-      upperGroup.add(createOutlinedMesh(sleeveGeo, matShirt, outBody), cuff);
-      upperGroup.add(createOutlinedMesh(latheSegment([
-        [0.049, -0.23], [0.051, -0.258], [0.048, -uLen],
-        [0.033, -uLen - 0.031], [0.001, -uLen - 0.042],
-      ]), matSkin, outFine));
-
-      const foreGroup = this.bones[`${side}Forearm`];
+      sleeveGeo.scale(1, uLen / .30, 1);
+      const cuff = createOutlinedMesh(loft([
+        [-0.032, 0.067, 0.069], [-0.028, 0.079, 0.083], [0.007, 0.08, 0.084],
+        [0.012, 0.074, 0.078], [0.019, 0.084, 0.085], [0.03, 0.081, 0.084],
+      ], 16, (p, a) => {
+        p.y += .012 * Math.cos(a * 3);
+        p.z += .008 * Math.sin(5 * a);
+      }), matRoll, outFine);
+      cuff.scale.set(1.23, 1.16, 1.17);
+      cuff.children[0].name = side + 'Cuff';
+      cuff.position.y = -.838 * uLen;
+      cuff.rotation.x = -0.39;
+      upperGroup.add(cuff);
+      this.rig.skin(sleeveGeo, sleeves, outBody, side + 'UpperArm', y =>
+        pair(side + 'UpperArm', side + 'Clavicle', .57 * smooth(y, -.112, .054)));
+      // A single surface from under the cuff to the wrist. The elbow
+      // centre follows the bisector to keep its volume in a tight guard.
+      const wrist = this.bones[side + 'Hand'];
       const fLen = d.forearmLength;
-      const foreGeo = latheSegment([
-        [0.001, 0.035],
-        [0.048, 0.015],
-        [0.055, -0.065],
-        [0.041, -0.19],
-        [0.034, -fLen],
-        [0.001, -fLen - 0.01],
-      ], 12);
-      foreGroup.add(createOutlinedMesh(foreGeo, matSkin, outBody));
+      const foreGeo = loft([
+        [-fLen - .009, .016, .017], [-fLen, .034, .033], [-fLen * .79, .037, .041],
+        [-fLen * .53, .045, .046, .005], [-fLen * .32, .054, .055, .007],
+        [-.055, .055, .057, .006], [-.029, .053, .053, .002],
+        [0, .052, .053, -.004], [.029, .05, .052], [.053, .049, .051],
+        [uLen * .32, .047, .049],
+      ], 16);
+      this.rig.skin(foreGeo, forearm, outBody, side + 'Elbow', y => {
+        if (y >= 0) return pair(side + 'Elbow', side + 'UpperArm', smooth(y, 0, .054));
+        if (y > -.055) return pair(side + 'Elbow', side + 'Forearm', smooth(-y, 0, .055));
+        const t = smooth(-y, .055, fLen);
+        return t < .5 ? pair(side + 'Forearm', side + 'Twist', t * 2)
+          : pair(side + 'Twist', side + 'Hand', t * 2 - 1);
+      });
 
       if (side === 'left') {
-        const band = createOutlinedMesh(new THREE.CylinderGeometry(0.039, 0.039, 0.022, 12), matBelt, outFine);
-        band.position.y = -fLen + 0.045;
-        const dial = createOutlinedMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 10), matGold, outFine);
-        dial.rotation.z = Math.PI / 2;
-        dial.position.set(0.038, -fLen + 0.045, 0);
-        foreGroup.add(band, dial);
+        const band = createOutlinedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.036, 16), matBelt, outFine);
+        band.position.y = 0.045;
+        const dial = createOutlinedMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 12), matGold, outFine);
+        dial.rotation.z = -Math.PI / 2;
+        dial.rotation.y = .32;
+        dial.position.set(.045, .045, -.014);
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .014, 12), matBelt);
+        glass.rotation.copy(dial.rotation);
+        glass.position.copy(dial.position);
+        wrist.add(band, dial, glass);
       }
 
-      const handRoot = new THREE.Group();
-      handRoot.position.y = -fLen;
-      const fist = new THREE.Group();
-      const palm = new THREE.Group();
-      const handSide = side === 'left' ? 1 : -1;
-      for (const hand of [palm, fist]) {
-        const closed = hand === fist;
-        const base = createOutlinedMesh(loft([
-          [-0.087, 0.018, 0.04], [-0.072, 0.029, 0.052],
-          [-0.031, 0.033, 0.045], [0.008, 0.031, 0.031],
-        ], 12), matSkin, outFine);
-        const thumb = createOutlinedMesh(new THREE.CapsuleGeometry(0.016, 0.046, 4, 8), matSkin, outFine);
-        thumb.position.set(-handSide * 0.031, -0.048, closed ? 0.019 : 0.049);
-        thumb.rotation.x = closed ? 1 : -0.64;
-        hand.add(base, thumb);
-        for (let i = 0; i < 4; i++) {
-          const len = closed ? 0.03 : [0.047, 0.064, 0.074, 0.064][i];
-          const finger = createOutlinedMesh(new THREE.CapsuleGeometry(closed ? 0.015 : 0.011, len, 3, 6), matSkin, outFine);
-          finger.position.set(-handSide * (closed ? 0.016 : 0), closed ? -0.079 : -0.08 - len * 0.5, (i - 1.5) * 0.025);
-          finger.rotation.set(closed ? 0 : (1.5 - i) * 0.11, 0, handSide * (closed ? -1.14 : -0.1));
-          hand.add(finger);
-        }
-      }
-      palm.rotation.x = -0.48;
-      handRoot.add(fist, palm);
-      foreGroup.add(handRoot);
-      this.hands[side] = { root: handRoot, fist, palm };
+      const hand = buildHand(side, pal, { skin: matSkin, fine: outFine, ink: outBody });
+      hand.fist.scale.multiplyScalar(1.13);
+      wrist.add(hand.root);
+      this.hands[side] = hand;
     }
 
     // Legs (Sculpted thighs, calves, knee caps, and leather dress shoes)
@@ -231,26 +284,51 @@ export class Humanoid3D {
       const thighLen = d.thighLength;
       // Pleated trousers, rounded knee and a small break above the shoe.
       const thighGeo = loft([
-        [-thighLen - 0.065, 0.002, 0.002], [-thighLen - 0.052, 0.052, 0.052],
-        [-thighLen, 0.073, 0.082, 0.008], [-0.36, 0.078, 0.084],
-        [-0.332, 0.073, 0.08], [-0.22, 0.086, 0.097],
-        [-0.071, 0.095, 0.112], [0.019, 0.091, 0.105], [0.061, 0.066, 0.074], [0.076, 0.001, 0.001],
+        [-thighLen, .097, .098, .005], [-thighLen + .034, .103, .106, .004],
+        [-thighLen + .07, .111, .11], [-thighLen + .098, .102, .106],
+        [-thighLen * .51, .114, .122],
+        [-.071, .118, .129], [0.019, 0.098, 0.109], [0.061, 0.066, 0.074], [0.076, 0.001, 0.001],
       ], 16, (p, a, row) => {
-        if (row === 3 || row === 4) p.y += 0.013 * Math.sin(a * 2);
+        if (row === 2 || row === 3) p.y += .015 * Math.sin(a * 2);
+        if (row) p.x += .007 * Math.cos(4 * a + row * .16);
       });
-      this.bones[side + 'Thigh'].add(createOutlinedMesh(thighGeo, matPants, outBody));
+
 
       const shinLen = d.shinLength;
       const shinGeo = loft([
-        [-shinLen - 0.01, 0.063, 0.074], [-shinLen + 0.014, 0.072, 0.078],
-        [-shinLen + 0.04, 0.065, 0.067], [-shinLen + 0.07, 0.074, 0.072],
-        [-0.285, 0.068, 0.068], [-0.121, 0.076, 0.084, -0.008],
-        [-0.057, 0.07, 0.074], [-0.035, 0.076, 0.081],
-        [0.012, 0.07, 0.073], [0.056, 0.04, 0.046], [0.064, 0.002, 0.002],
+        [-shinLen - .009, .085, .09], [-shinLen + .02, .098, .105],
+        [-shinLen + .053, .084, .082], [-shinLen + .092, .099, .102],
+        [-shinLen * .68, .085, .089], [-shinLen * .29, .098, .104, -.012],
+        [-.065, .087, .089], [-.039, .103, .103],
+        [0, .097, .098, .005],
       ], 16, (p, a, row) => {
-        if (row === 2 || row === 3 || row === 7) p.y += 0.016 * Math.cos(2 * a + row);
+        if (row <= 3 || row === 6) {
+          p.y += .017 * Math.cos(2 * a + row) + .01 * Math.sin(3 * a);
+          p.x += .007 * Math.sin(6 * a + row);
+        }
+        if (row !== 8) p.z += .007 * Math.cos(4 * a + row * .22);
       });
-      this.bones[side + 'Shin'].add(createOutlinedMesh(shinGeo, matPants, outBody));
+      if (side === 'left') {
+        for (const { attributes: { uv } } of [thighGeo, shinGeo]) {
+          for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+        }
+      }
+      // Both UV islands share the exact same knee ring and normals. The
+      // material boundary stays sealed even at maximum knee flexion.
+      const top = shinGeo.attributes.normal, bottom = thighGeo.attributes.normal;
+      for (let i = 0; i <= 16; i++) {
+        const k = top.count - 17 + i;
+        const n = new THREE.Vector3().fromBufferAttribute(top, k)
+          .add(new THREE.Vector3().fromBufferAttribute(bottom, i)).normalize();
+        top.setXYZ(k, n.x, n.y, n.z);
+        bottom.setXYZ(i, n.x, n.y, n.z);
+      }
+      this.rig.skin(thighGeo, trousers, outBody, side + 'Thigh', y => {
+        if (y < -thighLen + .085) return pair(side + 'Knee', side + 'Thigh', smooth(y + thighLen, 0, .085));
+        return pair(side + 'Thigh', 'pelvis', .85 * smooth(y, -.1, .065));
+      });
+      this.rig.skin(shinGeo, calves, outBody, side + 'Knee', y =>
+        pair(side + 'Knee', side + 'Shin', smooth(-y, 0, .082)));
 
       const footGroup = this.bones[side + 'Foot'];
       // Cross sections run heel to toe so the instep meets the trouser cuff.
@@ -261,16 +339,25 @@ export class Humanoid3D {
         [0.193, 0.058, 0.032, 0.033], [0.224, 0.041, 0.022, 0.035], [0.235, 0.001, 0.001, 0.039],
       ], 14);
       shoeGeo.rotateX(Math.PI * 0.5);
-      const shoeUpper = createOutlinedMesh(shoeGeo, matShoe, outFine);
+      shoeGeo.scale(1.31, 1.1, 1.07);
+      const shoeUpper = createOutlinedMesh(shoeGeo, leather, outFine);
+      shoeUpper.children[0].name = side + 'Shoe';
       const shoeWelt = createOutlinedMesh(loft([
         [-0.078, 0.001, 0.001, 0.08], [-0.078, 0.059, 0.14, 0.08], [-0.057, 0.065, 0.149, 0.08],
         [-0.052, 0.001, 0.001, 0.08],
       ], 20, (p, a) => {
-        p.x *= 1.2 - 0.2 * Math.sin(a) ** 2;
+        p.x *= 1.52 - .22 * Math.sin(a) ** 2;
       }), matBelt, outFine);
       const shoeHeel = createOutlinedMesh(new THREE.CylinderGeometry(0.052, 0.049, 0.023, 12), matBelt, outFine);
       shoeHeel.position.set(0, -0.068, -0.013);
+      shoeWelt.scale.z = 1.07;
       footGroup.add(shoeUpper, shoeWelt, shoeHeel);
+      for (let i = 0; i < 3; i++) {
+        const lace = createOutlinedMesh(new THREE.BoxGeometry(.078, .006, .008), matStitch, outFine);
+        lace.position.set(0, .047 - .014 * i, .071 + i * .016);
+        lace.rotation.set(.63, i % 2 ? .19 : -.19, 0);
+        footGroup.add(lace);
+      }
     }
 
     // Giant "REJECT" Stamp Prop (attached to rightWrist during stamp special)
@@ -290,9 +377,9 @@ export class Humanoid3D {
     pad.position.y = -0.11;
     this.stampGroup.add(handle, ferrule, block, pad);
     this.stampGroup.visible = false;
-    this.bones.rightForearm.add(this.stampGroup);
+    this.bones.rightHand.add(this.stampGroup);
 
-    // 3D Kinetic Strike Ribbon (Inoue tapered sumi-ink & ember-gold slash crescent)
+    // The overhead stamp has a separate graphic arc.
     this.slashGroup = new THREE.Group();
     const slashMat = new THREE.MeshBasicMaterial({
       color: '#ffea9f',
@@ -323,52 +410,11 @@ export class Humanoid3D {
     this.slashGroup.add(this.slashInk, this.slashOuter, this.slashInner);
     this.slashGroup.visible = false;
     this.root.add(this.slashGroup);
-
-    // The kick leaves two thin brush strokes in the hip-to-heel plane.
-    this.kickTrail = new THREE.Group();
-    for (const [radius, width, span, color] of [
-      [1, 0.048, 1.98, '#ffcd78'], [1.012, 0.019, 1.57, '#fff7dc'], [0.926, 0.011, 1.76, '#ffd595'],
-    ]) {
-      const material = new THREE.MeshBasicMaterial({
-        color, transparent: true, side: THREE.DoubleSide, depthWrite: false,
-      });
-      const arc = new THREE.Mesh(buildTaperedCrescent(radius, width, -span, span), material);
-      arc.rotation.z = Math.PI / 2;
-      this.kickTrail.add(arc);
-    }
-    this.root.add(this.kickTrail);
   }
 
   applyPose(pose) {
     if (!pose?.joints || !pose?.orientations) return;
-    const j = pose.joints;
-    const o = pose.orientations;
-
-    const jointForBody = {
-      pelvis: 'pelvis',
-      chest: 'pelvis',
-      head: 'head',
-      leftThigh: 'leftHip',
-      leftShin: 'leftKnee',
-      leftFoot: 'leftAnkle',
-      rightThigh: 'rightHip',
-      rightShin: 'rightKnee',
-      rightFoot: 'rightAnkle',
-      leftUpperArm: 'leftShoulder',
-      leftForearm: 'leftElbow',
-      rightUpperArm: 'rightShoulder',
-      rightForearm: 'rightElbow',
-    };
-
-    for (const bodyName of PHYSICS_BODIES) {
-      const group = this.bones[bodyName];
-      const p = j[jointForBody[bodyName]];
-      const q = o[bodyName];
-      if (!group || !p || !q) continue;
-
-      group.position.copy(p);
-      group.quaternion.set(q.x, q.y, q.z, q.w);
-    }
+    this.rig.pose(pose);
 
     // Dynamic 2-segment tie swing in local chest frame.
     const deg = Math.PI / 180;
@@ -387,39 +433,18 @@ export class Humanoid3D {
       h.root.scale.setScalar(sc);
     }
 
-    // Giant Stamp prop on right wrist.
+    // Prop is parented directly to the wrist socket.
     if (pose.sealSize > 0.02) {
       this.stampGroup.visible = true;
-      this.stampGroup.position.set(0, -this.profile.dimensions.forearmLength - 0.04, 0.04);
+      this.stampGroup.position.set(0, -0.04, 0.04);
       this.stampGroup.rotation.set((pose.sealAngle || 0) * deg, 0, 0);
       this.stampGroup.scale.setScalar(pose.sealSize);
     } else {
       this.stampGroup.visible = false;
     }
 
-    // 3D tapered kinetic slash trails aligned to active strike limb.
-    const action = pose.action;
-    const t = pose.t || 0;
-    const trail = this.kickTrail;
-    const hook = action === 'hookKick';
-    const sweepTime = hook ? t - 0.06 : t;
-    trail.visible = (action === 'kick' || hook) && sweepTime > 0.29 && sweepTime < 0.54;
-    if (trail.visible) {
-      const hip = hook ? j.rightHip : j.leftHip;
-      const heel = hook ? j.rightAnkle : j.leftAnkle;
-      const x = heel.x - hip.x, y = heel.y - hip.y, z = heel.z - hip.z;
-      trail.position.copy(hip);
-      trail.rotation.set(-Math.atan2(y, Math.hypot(x, z)) + 0.05, Math.atan2(x, z), hook ? 0.74 : 0, 'YXZ');
-      trail.scale.setScalar(Math.hypot(x, y, z) * 1.04);
-      const opacity = Math.min(1, (sweepTime - 0.29) / 0.06, (0.54 - sweepTime) / 0.12);
-      for (const arc of trail.children) arc.material.opacity = opacity;
-    }
-    if (action === 'punch' && t > 0.20 && t < 0.46) {
-      this.slashGroup.visible = true;
-      this.slashGroup.position.set(j.chest.x, j.rightWrist.y, j.chest.z + 0.12);
-      this.slashGroup.rotation.set(-0.18, -0.15, 0.24);
-      this.slashGroup.scale.set(0.84, 1.0, 0.95);
-    } else if (action === 'stamp' && t > 0.42 && t < 0.62) {
+    const { action, t } = pose;
+    if (action === 'stamp' && t > 0.42 && t < 0.62) {
       this.slashGroup.visible = true;
       this.slashGroup.position.set(0.05, 1.05, 0.14);
       this.slashGroup.rotation.set(0.14, 0.08, Math.PI * 0.5);

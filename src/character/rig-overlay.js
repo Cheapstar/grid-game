@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { RIG_BONES, RIG_JOINTS } from './rig.js';
+import { connections, jointNames } from './hierarchy.js';
 
-const END_EFFECTORS = new Set(['head', 'leftWrist', 'rightWrist', 'leftToe', 'rightToe']);
+const END_EFFECTORS = new Set(['head', 'leftKnuckles', 'rightKnuckles', 'leftToe', 'rightToe']);
 
-// Renders the 17-joint / 16-bone canonical 3D skeleton directly in 3D space
-// when the Rig inspector (V) is toggled on.
+// V shows the actual skin pivots in character space.
 export class RigOverlay3D {
   constructor() {
     this.group = new THREE.Group();
@@ -16,7 +15,7 @@ export class RigOverlay3D {
     const rootGeo = new THREE.OctahedronGeometry(0.044, 0);
     const endGeo = new THREE.SphereGeometry(0.022, 8, 6);
 
-    for (const id of RIG_JOINTS) {
+    for (const id of jointNames) {
       const mat = new THREE.MeshBasicMaterial({
         color: id === 'pelvis' ? '#ffe084' : END_EFFECTORS.has(id) ? '#fff9e9' : '#88edff',
         depthTest: false,
@@ -31,7 +30,7 @@ export class RigOverlay3D {
     }
 
     const lineGeo = new THREE.CylinderGeometry(0.011, 0.011, 1, 6);
-    for (const bone of RIG_BONES) {
+    for (const bone of connections) {
       const mat = new THREE.MeshBasicMaterial({
         color: bone.structural ? '#4ab5c7' : '#88edff',
         transparent: bone.structural,
@@ -45,15 +44,15 @@ export class RigOverlay3D {
     }
   }
 
-  update(pose, { visible = false, ragdoll = false, recovering = false } = {}) {
-    this.group.visible = visible && !!pose?.joints;
+  update(positions, { visible = false, ragdoll = false, recovering = false } = {}) {
+    this.group.visible = visible && !!positions;
     if (!this.group.visible) return;
 
     const mainColor = recovering ? '#a4eb70' : ragdoll ? '#ff9154' : '#88edff';
     const structColor = recovering ? '#75c452' : ragdoll ? '#d46b42' : '#4ab5c7';
 
-    for (const id of RIG_JOINTS) {
-      const p = pose.joints[id];
+    for (const id of jointNames) {
+      const p = positions[id];
       const mesh = this.joints[id];
       if (!p || !mesh) continue;
       mesh.position.set(p.x, p.y, p.z);
@@ -67,8 +66,8 @@ export class RigOverlay3D {
     const up = new THREE.Vector3(0, 1, 0);
     const dir = new THREE.Vector3();
     for (const { mesh, bone, mat } of Object.values(this.bones)) {
-      const a = pose.joints[bone.from];
-      const b = pose.joints[bone.to];
+      const a = positions[bone.from];
+      const b = positions[bone.to];
       if (!a || !b) continue;
       dir.set(b.x - a.x, b.y - a.y, b.z - a.z);
       const len = dir.length();

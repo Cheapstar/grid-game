@@ -1,12 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   COLLISION_GROUPS,
-  RIG_BONES,
-  RIG_JOINTS,
   STAGE_DEPTH,
   STAGE_RIGHT,
   interactionGroups,
 } from './rig.js';
+import { boneNames, jointNames } from './hierarchy.js';
+import { strikePoint } from './strike.js';
 import { CharacterAnimator } from './animator.js';
 import { RagdollSimulation } from './ragdoll.js';
 
@@ -86,7 +86,7 @@ export class CharacterController {
       power: 1,
       impactDir: 1,
       impactMove: '',
-      kickContact: null,
+      strikeContact: null,
       recharge: 0,
       landing: 0,
       hint: '',
@@ -149,8 +149,8 @@ export class CharacterController {
   get rigStats() {
     return {
       mode: this.mode,
-      jointCount: RIG_JOINTS.length,
-      boneCount: RIG_BONES.length,
+      jointCount: jointNames.length,
+      boneCount: boneNames.length,
       physicsBodies: this.ragdollSim.active ? this.ragdollSim.bodyCount : 1,
       physicsJoints: this.ragdollSim.active ? this.ragdollSim.jointCount : 0,
       recovering: this.recovering,
@@ -198,7 +198,6 @@ export class CharacterController {
 
   finishRagdoll() {
     const d = this.profile.dimensions;
-    const finalPose = this.ragdollSim.readSkeletonPose(this.skeleton);
     const dest = this.ragdollSim.worldPosition || this.pos;
     this.yaw = this.ragdollSim.yaw;
     this.targetYaw = this.yaw;
@@ -218,7 +217,6 @@ export class CharacterController {
     this.grounded = true;
     this.mode = 'idle';
     this.t = 0;
-    this.animator.startTransition(finalPose, 0.28);
     this.skeleton = this.animator.update(0, {
       action: 'idle',
       time: this.time,
@@ -239,13 +237,15 @@ export class CharacterController {
 
     const mv = this.profile.movement;
     if (this.move) {
-      const combo = this.move.followUp && this.move.name === name && this.move.struck;
-      if (combo || this.t > mv.queueWindow) this.queued = name;
+      const combo = this.move.followUp && this.move.name === name && !this.move.clip;
+      // A move picked from the list should still play if the list was
+      // opened early in a windup. Keep a single buffered follow-up.
+      if (combo || this.profile.moves[name]?.group || this.t > mv.queueWindow) this.queued = name;
       return;
     }
     if (!this.grounded) return;
-    const def = this.profile.moves[name];
-    if (!def) return;
+    if (!this.profile.moves[name]) return;
+    const def = { name, ...this.profile.moves[name], ...variant };
     if (def.ultimate && this.recharge > 0) return;
 
     let target;
@@ -272,23 +272,23 @@ export class CharacterController {
         this.heading = { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
       }
     }
-    if (name === 'slide') this.setLow(true);
+    if (def.low) this.setLow(true);
     if (def.ultimate) this.recharge = mv.cooldown;
 
     let brace = null;
     if (def.power && this.pos.y < 0.2) {
-      const result = this.arena.findBraceSpot(this.pos, this.dir, name);
+      const reach = def.strikeHand || def.strikeFoot
+        ? strikePoint(def, this.animator.evaluateNominal({ action: def.clip || name, t: def.contact }))
+        : null;
+      const result = this.arena.findBraceSpot(this.pos, name, reach);
       if (result) {
-        if (result.yaw !== undefined) {
-          this.yaw = result.yaw;
-          this.targetYaw = result.yaw;
-          this.heading = { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
-        }
+        this.targetYaw = result.yaw;
+        this.heading = { x: Math.sin(result.yaw), z: Math.cos(result.yaw) };
         brace = result.brace;
       }
     }
 
-    this.move = { name, ...def, ...variant, target, brace, age: 0 };
+    this.move = { ...def, target, brace, age: 0, trail: [] };
     this.t = 0;
     this.mode = name;
     this.effect(name);
@@ -297,17 +297,19 @@ export class CharacterController {
   strike() {
     const { name, power } = this.move;
     this.effect('swing', { power });
-    const hit = this.arena.checkStrike(this.pos, this.dir, name, this.yaw);
+    const point = strikePoint(this.move, this.skeleton);
+    const hit = this.arena.checkStrike(this.pos, name, this.yaw, point, !!this.move.flight);
     if (!hit) {
       this.inform('Line up beside the red bag to hit it');
       return;
     }
+    this.strikeContact = point ? { origin: this.pos, yaw: this.yaw, point } : null;
     this.impactDir = this.dir;
     this.impactMove = name;
     this.hits++;
     this.hit = 1;
     this.power = power;
-    this.freeze = name === 'special' ? 0.105 : 0.06;
+    this.freeze = this.move.stop ?? (name === 'special' ? 0.105 : 0.06);
     if (name === 'special') {
       this.animator.triggerGlassesJolt(0.95);
     }
@@ -316,7 +318,7 @@ export class CharacterController {
 
   step(dt, gravity) {
     if (this.freeze > 0) {
-      this.freeze = Math.max(0, this.freeze - dt);
+      this.freeze = this.freeze <= dt + 1e-8 ? 0 : this.freeze - dt;
       return;
     }
 
@@ -362,14 +364,24 @@ export class CharacterController {
     let ux = 0;
     let uz = 0;
 
+    let contact = false;
     if (m) {
       m.age += dt;
       this.t = Math.min(m.age / m.duration, 1);
       if (m.contact && !m.struck && this.t >= m.contact) {
         m.struck = true;
-        this.strike();
+        // Sample the authored contact exactly even between fixed ticks.
+        this.t = m.contact;
+        contact = true;
       }
-      if (!m.launched && m.age >= mv.launchDelay && (m.target || m.name === 'jump')) {
+      if (m.flight && !m.launched && this.t >= m.flight[0]) {
+        // Semi-implicit integration removes one tick of gravity before
+        // moving. Account for it so the landing meets the authored catch.
+        const airTime = (m.flight[1] - m.flight[0]) * m.duration;
+        this.vy = gravity * (airTime + dt) * .5;
+        m.launched = true;
+        this.effect('takeoff');
+      } else if (!m.launched && m.age >= mv.launchDelay && (m.target || m.name === 'jump')) {
         if (m.name === 'vault' && m.target) {
           const deltaH = m.target.h - this.pos.y;
           const ballistic = (deltaH + 0.5 * gravity * mv.vaultTravel * mv.vaultTravel) / mv.vaultTravel;
@@ -394,7 +406,21 @@ export class CharacterController {
       uz /= limit;
       this.vx = ux;
       this.vz = uz;
-    } else if (m?.brace && !m.struck) {
+    } else if (m?.flight && (m.launched || m.name === 'slip') && this.t < m.flight[1]) {
+      // Carry a fixed takeoff velocity through the arc. A targeted kick
+      // arrives at the bag on the contact tick, then brakes on impact.
+      if (!m.flightVelocity) {
+        if (m.brace) {
+          const seconds = Math.max(dt, m.contact * m.duration - m.age + dt);
+          m.flightVelocity = { x: (m.brace.x - this.pos.x) / seconds, z: (m.brace.z - this.pos.z) / seconds };
+        } else {
+          m.flightVelocity = { x: this.heading.x * 2.2, z: this.heading.z * 2.2 };
+        }
+      }
+      const carry = m.brace && m.struck && !contact ? 0 : 1;
+      ux = this.vx = m.flightVelocity.x * carry;
+      uz = this.vz = m.flightVelocity.z * carry;
+    } else if (m?.brace && !m.flight && !m.struck) {
       // Finish the approach before the worker pivots on the support leg.
       const plant = m.plant ?? m.contact;
       const remaining = Math.max(dt, plant * m.duration - m.age);
@@ -436,7 +462,9 @@ export class CharacterController {
 
     // Smooth 360-degree turning toward targetYaw and banking lean during quick turns.
     const yawDiff = wrapAngle(this.targetYaw - this.yaw);
-    const maxStep = mv.turnSpeed * dt;
+    // A buffered reversal has to finish by the supporting foot's plant.
+    const timeToPlant = m?.power ? (m.plant ?? m.contact) * m.duration - m.age + dt : Infinity;
+    const maxStep = Math.max(mv.turnSpeed, Math.abs(yawDiff) / Math.max(dt, timeToPlant)) * dt;
     const yawStep = Math.abs(yawDiff) <= maxStep ? yawDiff : Math.sign(yawDiff) * maxStep;
     this.yaw = wrapAngle(this.yaw + yawStep);
     const targetBank = Math.max(-1, Math.min(1, yawDiff * 0.9));
@@ -475,11 +503,10 @@ export class CharacterController {
     if (landed) this.vy = 0;
 
     const travel = Math.hypot(delta.x, delta.z);
-    const speed = Math.hypot(this.vx, this.vz);
-    this.stride += travel * (running ? mv.runStrideScale : mv.walkStrideScale);
+    const speed = travel / dt;
 
     if (m && this.t >= 1) {
-      if (m.name === 'slide') this.setLow(false);
+      if (m.low) this.setLow(false);
       this.move = null;
       if (this.queued) {
         const name = this.queued;
@@ -495,6 +522,10 @@ export class CharacterController {
         : travel > 0.004
           ? (running || speed > mv.walkSpeed * 1.15 ? 'run' : 'walk')
           : 'idle';
+      if (this.mode === 'walk' || this.mode === 'run') {
+        const cadence = this.mode === 'run' ? mv.runStrideScale : mv.walkStrideScale;
+        this.stride += this.arena.strideDistance(delta) * cadence;
+      }
       this.t = landed ? 0 : 0.52;
     }
 
@@ -511,16 +542,14 @@ export class CharacterController {
       turnBank: this.turnBank,
     });
 
-    // Store the exact contact frame even if a render skips across hit stop.
-    if (m?.strikeFoot && m.struck && this.hit === 1) {
-      const ankle = this.skeleton.joints[m.strikeFoot + 'Ankle'];
-      const toe = this.skeleton.joints[m.strikeFoot + 'Toe'];
-      const point = m.heelFirst ? ankle : {
-        x: (ankle.x + toe.x) / 2,
-        y: (ankle.y + toe.y) / 2,
-        z: (ankle.z + toe.z) / 2,
-      };
-      this.kickContact = { origin: this.pos, yaw: this.yaw, point };
+    // Collect the strike path at the physics rate. A slow render or a hit
+    // pause must not change the length or direction of the brush stroke.
+    if (m?.strikeHand || m?.strikeFoot) {
+      const age = (this.t - m.contact) * m.duration;
+      if (age >= -0.105 && age <= 0.045) {
+        m.trail.push({ origin: this.pos, yaw: this.yaw, point: strikePoint(m, this.skeleton) });
+      }
     }
+    if (contact) this.strike();
   }
 }
