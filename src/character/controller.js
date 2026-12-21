@@ -11,7 +11,6 @@ import { CharacterAnimator } from './animator.js';
 import { RagdollSimulation } from './ragdoll.js';
 
 const CONTROLLER_GROUPS = interactionGroups(COLLISION_GROUPS.CONTROLLER, COLLISION_GROUPS.WORLD);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function approach(current, target, maxDelta) {
   const diff = target - current;
@@ -26,7 +25,7 @@ function wrapAngle(rad) {
   return a;
 }
 
-// Encapsulates 3D capsule locomotion, 360-degree turning, parkour, combat, and 3D ragdoll state.
+// Encapsulates 3D capsule locomotion, 360-degree turning, combat, and 3D ragdoll state.
 export class CharacterController {
   constructor(world, character, arena, effect = () => {}) {
     this.world = world;
@@ -91,7 +90,6 @@ export class CharacterController {
       landing: 0,
       hint: '',
       hintTime: 0,
-      highlighter: null,
     });
 
     this.animator.reset();
@@ -124,18 +122,9 @@ export class CharacterController {
     this.collider.setTranslationWrtParent({ x: 0, y: low ? d.capsuleLowHeight - d.capsuleHeight : 0, z: 0 });
   }
 
-  inform(text, ledge = null) {
+  inform(text) {
     this.hint = text;
     this.hintTime = 2;
-    this.highlighter = ledge;
-  }
-
-  get platform() {
-    return this.arena.findPlatform(this.pos);
-  }
-
-  get nextLedge() {
-    return this.arena.findNextLedge(this.pos, this.platform, this.profile.movement.maxVaultReach);
   }
 
   get ragdoll() {
@@ -228,6 +217,7 @@ export class CharacterController {
   }
 
   trigger(name, variant = null) {
+    if (!Object.hasOwn(this.profile.moves, name)) return;
     if (this.ragdollSim.active) {
       if (this.ragdollSim.age >= 0.45 && !this.ragdollSim.recovering) {
         this.ragdollSim.beginRecovery();
@@ -244,34 +234,10 @@ export class CharacterController {
       return;
     }
     if (!this.grounded) return;
-    if (!this.profile.moves[name]) return;
     const def = { name, ...this.profile.moves[name], ...variant };
     if (def.ultimate && this.recharge > 0) return;
 
-    let target;
-    if (name === 'vault') {
-      target = this.nextLedge;
-      if (!target) return this.inform('At the top  ·  Q to drop down');
-      if (distance(this.pos, target) > mv.maxVaultReach) {
-        return this.inform('Move closer to the marked crate', target);
-      }
-    }
-    if (name === 'drop') {
-      target = this.arena.findDescent(this.platform);
-      if (!target) return this.inform('Climb a crate with E first', this.nextLedge);
-    }
-
     this.hintTime = 0;
-    this.highlighter = null;
-    if (target) {
-      const tx = target.x - this.pos.x;
-      const tz = target.z - this.pos.z;
-      if (Math.hypot(tx, tz) > 0.05) {
-        this.yaw = Math.atan2(tx, tz);
-        this.targetYaw = this.yaw;
-        this.heading = { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
-      }
-    }
     if (def.low) this.setLow(true);
     if (def.ultimate) this.recharge = mv.cooldown;
 
@@ -288,7 +254,7 @@ export class CharacterController {
       }
     }
 
-    this.move = { ...def, target, brace, age: 0, trail: [] };
+    this.move = { ...def, brace, age: 0, trail: [] };
     this.t = 0;
     this.mode = name;
     this.effect(name);
@@ -381,32 +347,10 @@ export class CharacterController {
         this.vy = gravity * (airTime + dt) * .5;
         m.launched = true;
         this.effect('takeoff');
-      } else if (!m.launched && m.age >= mv.launchDelay && (m.target || m.name === 'jump')) {
-        if (m.name === 'vault' && m.target) {
-          const deltaH = m.target.h - this.pos.y;
-          const ballistic = (deltaH + 0.5 * gravity * mv.vaultTravel * mv.vaultTravel) / mv.vaultTravel;
-          this.vy = Math.max(mv.vaultMinVelocity, ballistic + mv.vaultClearance);
-        } else if (m.name === 'drop') {
-          this.vy = mv.dropLaunchVelocity;
-        } else {
-          this.vy = mv.jumpVelocity;
-        }
-        m.launched = true;
-        this.effect('takeoff');
       }
     }
 
-    if (m?.target && m.launched) {
-      const travel = m.name === 'drop' ? mv.dropTravel : mv.vaultTravel;
-      const remaining = Math.max(dt, travel - (m.age - mv.launchDelay));
-      ux = (m.target.x - this.pos.x) / remaining;
-      uz = (m.target.z - this.pos.z) / remaining;
-      const limit = Math.max(1, Math.hypot(ux, uz) / 6.8);
-      ux /= limit;
-      uz /= limit;
-      this.vx = ux;
-      this.vz = uz;
-    } else if (m?.flight && (m.launched || m.name === 'slip') && this.t < m.flight[1]) {
+    if (m?.flight && (m.launched || m.name === 'slip') && this.t < m.flight[1]) {
       // Carry a fixed takeoff velocity through the arc. A targeted kick
       // arrives at the bag on the contact tick, then brakes on impact.
       if (!m.flightVelocity) {
@@ -428,14 +372,7 @@ export class CharacterController {
       uz = (m.brace.z - this.pos.z) / remaining;
       this.vx = ux;
       this.vz = uz;
-    } else if (m?.name === 'slide') {
-      const speed = mv.slidePeakSpeed * Math.sin(Math.PI * Math.pow(this.t, 0.72));
-      ux = this.heading.x * speed;
-      uz = this.heading.z * speed;
-      this.vx = ux;
-      this.vz = uz;
-      this.yaw = Math.atan2(this.heading.x, this.heading.z);
-    } else if (!m || m.name === 'jump') {
+    } else if (!m) {
       const hasInput = dx || dy;
       if (hasInput) {
         const wx = dx * STAGE_RIGHT.x + dy * STAGE_DEPTH.x;
@@ -443,15 +380,23 @@ export class CharacterController {
         const len = Math.hypot(wx, wz) || 1;
         this.heading = { x: wx / len, z: wz / len };
         this.targetYaw = Math.atan2(this.heading.x, this.heading.z);
-
-        const targetSpeed = running ? mv.runSpeed : mv.walkSpeed;
-        const rate = this.grounded ? mv.groundAccel : mv.airAccel;
-        this.vx = approach(this.vx, this.heading.x * targetSpeed, rate * dt);
-        this.vz = approach(this.vz, this.heading.z * targetSpeed, rate * dt);
+      }
+      // Work in the same units as the foot path. Matching projected speed
+      // keeps depth and diagonal steps at the same cadence as side views.
+      const pace = running ? mv.runSpeed : mv.walkSpeed / this.arena.strideDistance(this.heading);
+      const tx = hasInput ? this.heading.x * pace : 0;
+      const tz = hasInput ? this.heading.z * pace : 0;
+      if (this.grounded && !running && this.mode !== 'run') {
+        const change = this.arena.strideDistance({ x: tx - this.vx, z: tz - this.vz });
+        const ramp = hasInput ? mv.walkAccel : mv.walkDecel;
+        const blend = change > 0 ? Math.min(1, ramp * dt / change) : 1;
+        this.vx += (tx - this.vx) * blend;
+        this.vz += (tz - this.vz) * blend;
       } else {
-        const rate = this.grounded ? mv.groundDecel : mv.airDecel;
-        this.vx = approach(this.vx, 0, rate * dt);
-        this.vz = approach(this.vz, 0, rate * dt);
+        const rate = this.grounded ? (hasInput ? mv.groundAccel : mv.groundDecel)
+          : (hasInput ? mv.airAccel : mv.airDecel);
+        this.vx = approach(this.vx, tx, rate * dt);
+        this.vz = approach(this.vz, tz, rate * dt);
       }
       ux = this.vx;
       uz = this.vz;
@@ -502,8 +447,8 @@ export class CharacterController {
     this.grounded = landed;
     if (landed) this.vy = 0;
 
-    const travel = Math.hypot(delta.x, delta.z);
-    const speed = travel / dt;
+    const travel = this.arena.strideDistance(delta);
+    const walkSpeed = travel / dt;
 
     if (m && this.t >= 1) {
       if (m.low) this.setLow(false);
@@ -517,14 +462,21 @@ export class CharacterController {
     }
 
     if (!this.move) {
+      const wasIdle = this.mode === 'idle';
       this.mode = !landed
         ? 'airborne'
-        : travel > 0.004
-          ? (running || speed > mv.walkSpeed * 1.15 ? 'run' : 'walk')
+        : travel > .001
+          ? (running || walkSpeed > mv.walkSpeed * 1.15 ? 'run' : 'walk')
           : 'idle';
       if (this.mode === 'walk' || this.mode === 'run') {
+        // From a settled guard the left foot is already out in front.
+        if (wasIdle && this.mode === 'walk' && !this.animator.fromPose) this.stride = 0;
         const cadence = this.mode === 'run' ? mv.runStrideScale : mv.walkStrideScale;
-        this.stride += this.arena.strideDistance(delta) * cadence;
+        const step = Math.floor(this.stride / Math.PI);
+        this.stride += travel * cadence;
+        if (this.mode === 'walk' && Math.floor(this.stride / Math.PI) !== step) {
+          this.effect('step', { power: Math.min(1, walkSpeed / mv.walkSpeed) });
+        }
       }
       this.t = landed ? 0 : 0.52;
     }
@@ -536,7 +488,7 @@ export class CharacterController {
       stride: this.stride,
       airborne: !this.grounded,
       vy: this.vy,
-      speed,
+      speed: this.mode === 'walk' ? walkSpeed : Math.hypot(delta.x, delta.z) / dt,
       accelForward,
       accelLateral,
       turnBank: this.turnBank,

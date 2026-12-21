@@ -57,3 +57,27 @@ The five numbered sheets now drive a revised sprint and strikes plus 16 addition
 - `tests/techniques.mjs` samples 201 poses per new move, checking contact, guard return, limb lengths, clearance, hand support and continuity. The full Chromium suite passed with captures disabled, including direct inputs, the T list and all 17 moves in Rapier. Separate checks verified queued moves and misses from beyond reach. The production build and diff checks passed. Vite still warns about the bundle size.
 
 No previews were made. Review timing in the game with X and Z. Adjust the authored keys if a silhouette needs revision. The wrist solver plants the wrist, with the fingers following as one open hand.
+
+## Clock Out roster, 2026-12-21
+
+The roster has six employees and six managers. Software Developer keeps the worker ID, original painted model and 0.84 scale. The other 11 use the shared 29-bone rig and moves with individual guards, proportions and outfits. Click the header portrait or press backtick to choose a fighter. Brackets cycle through fighters. A change starts a fresh training round and releases the previous world and model. R retains the selected fighter.
+
+- `src/characters/roster.js` holds the guard targets, appearance settings and portrait crops. The four original employee and management PNGs in `concept/` must ship with the project.
+- `src/character/wardrobe.js` builds the clothing and gear. `src/characters/staff-paint.js` attaches sleeve and trouser samples to the meshes. Faces and hair use `src/character/head.js`. The standing elbow directions in `rig.js` are optional and leave floor supports unchanged.
+- The production build and Chromium suite passed with captures disabled. The suite covers all 204 fighter and technique combinations, selection, switching, paint coordinates and skinned jackets. A separate Rapier check verified ragdoll impact and recovery for all 12 fighters. Vite still warns about the JavaScript bundle size.
+
+No previews were made. The new fighters share attack animations. Visual fidelity and clipping in extreme poses still need an in-game art review.
+
+## Rooftop Arena, 2026-12-21
+
+The arena uses `concept/RooftopArena.png` at 1660 × 948. The shader blends in the empty tiles from `src/rooftop-floor.png` where the original shows two fighters. The source image is unchanged. `src/game.js` traces the terrace around the office, desk, lounge, railings and planters. The existing training target, crates and 0.84 fighter scale remain.
+
+`src/rooftop.js`, `src/rooftop.frag` and `src/roof-papers.js` animate the skyline, traffic, planes, office lights, trees, loose pages and storms. Sound includes delayed thunder. The desktop camera clamps to the new artwork. The previous street assets remain unused.
+
+Production build, diff checks and Chromium passed with captures disabled. Tests include rooftop pixel changes, a stationary floor during parallax, reduced motion and both parkour routes. A separate run verified eight directions against the Rapier perimeter. Vite still reports the large JavaScript bundle warning.
+
+## Open rooftop, 2026-12-21
+
+Removed the Parkour group and the standalone jump, vault, drop and slide across all fighters. Removed the three crates, their Rapier colliders, ledge targeting and climb prompts. The bottom controls now show Movement, Combat and Specials. The punching bag and roof perimeter remain solid. Airborne attacks and the trip still use their own flight timing.
+
+The production build, diff checks and Chromium suite passed with captures disabled. The browser checks exercise the former shortcuts and walk across the cleared floor in both directions. This supersedes the earlier climbing route checks.

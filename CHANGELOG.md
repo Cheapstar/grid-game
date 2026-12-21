@@ -2,6 +2,17 @@
 
 Notable project updates are recorded here.
 
+## 2026-12-21
+
+- Removed the Parkour controls, standalone jump, vault, drop, slide and all three crates. The rooftop is open for movement and combat around the punching bag. Aerial attacks retain their takeoff and landing.
+- Moved free training to Rooftop Arena. The camera and collision boundaries follow the terrace.
+- Added skyline parallax, drifting papers, swaying trees, distant aircraft and traffic, office light changes, lightning and delayed thunder. Reduced motion keeps the environment still.
+
+- Added the 11 remaining Clock Out fighters to free training. Software Developer stays the default.
+- Added a two-row roster with portraits from the four design sheets. Click the portrait or press backtick to choose a fighter. The bracket keys cycle through the lineup.
+- Added individual guard poses, body proportions, hairstyles, faces, outfits and accessories. Sleeve and trouser folds use paint from the sheets.
+- Added checks for guard recovery, paint coordinates, outfit skinning, roster controls and target contact across the lineup.
+
 ## 2026-12-19
 
 - Added a T move list with 16 attacks and a player-triggered trip and slip

@@ -27,9 +27,13 @@
           <span>After Hours</span>
         </h1>
         <div class="location">
-          <strong>Neon Alley</strong>
+          <strong>Rooftop Arena</strong>
           <span><i></i>Free training</span>
         </div>
+        <button id="open-roster" aria-haspopup="dialog" aria-controls="roster" aria-keyshortcuts="`" title="Choose fighter (`)">
+          <span class="portrait" aria-hidden="true"></span>
+          <span class="roster-info"><small>Roster ▾</small><strong id="fighter-name">Software Developer</strong></span>
+        </button>
       </div>
       <div class="tools">
         <div class="hits"><output id="hits">00</output> Hits</div>
@@ -72,10 +76,19 @@
           <div class="run-key"><kbd data-code="ShiftLeft">Shift</kbd><b>Run</b></div>
         </div>
       </div>
-      <div class="group"><h2>Parkour</h2><div class="actions" id="parkour"></div></div>
       <div class="group"><h2>Combat <button id="open-moves" aria-haspopup="dialog" aria-controls="move-list">Moves <kbd>T</kbd></button></h2><div class="actions" id="combat"></div></div>
       <div class="group"><h2>Specials</h2><div class="actions" id="specials"></div></div>
     </section>
+    <dialog id="roster" aria-labelledby="roster-title">
+      <div class="menu-body">
+        <div class="pause-head">
+          <div><small>Clock Out &nbsp; / &nbsp; Free training</small><h2 id="roster-title">Choose your fighter</h2></div>
+          <button id="close-roster">Back <kbd>Esc</kbd></button>
+        </div>
+        <div id="teams"></div>
+        <footer>Switching fighters restarts training. <span><kbd>[</kbd> <kbd>]</kbd> Cycle fighters in game</span></footer>
+      </div>
+    </dialog>
     <dialog id="move-list" aria-labelledby="moves-title">
       <div class="menu-body">
         <div class="pause-head"><h2 id="moves-title">Move list</h2><button id="close-moves">Back <kbd>Esc</kbd></button></div>
@@ -86,8 +99,9 @@
     <dialog id="menu" aria-labelledby="menu-title">
       <div class="menu-body">
         <div class="pause-head"><h2 id="menu-title">Paused</h2><button id="resume">Resume <kbd>Esc</kbd></button></div>
-        <p>Stand beside the red bag to land a strike. Tap J twice for a straight punch and a left hook. Tap K twice for a high kick and a spinning hook kick. Press E near a crate to leap onto it, then Q to drop. Both specials recharge when the five bars above the worker refill.</p>
+        <p>Stand beside the red bag to land a strike. Tap J twice for a straight punch and a left hook. Tap K twice for a high kick and a spinning hook kick. Both specials recharge when the five bars above the fighter refill.</p>
         <div class="shortcuts">
+          <span><kbd>`</kbd> Fighter roster</span><span><kbd>[</kbd> <kbd>]</kbd> Switch fighter</span>
           <span><kbd>T</kbd> Move list</span><span><kbd>G</kbd> Trip &amp; slip</span>
           <span><kbd>WASD</kbd> or arrows to move</span><span><kbd>Shift</kbd> Run</span>
           <span><kbd>X</kbd> Close-up</span><span><kbd>J J</kbd> / <kbd>K K</kbd> Combos</span>
@@ -98,11 +112,11 @@
         <details id="reference">
           <summary>Original artwork</summary>
           <img loading="lazy" src="./concept/CharacterArt.png" alt="Office worker character and animation studies">
-          <img loading="lazy" src="./concept/background.png" alt="Night street artwork">
+          <img loading="lazy" src="./concept/RooftopArena.png" alt="Rooftop Arena artwork">
         </details>
       </div>
     </dialog>
-    <div id="loading" role="status">Loading Neon Alley</div>
+    <div id="loading" role="status">Loading Rooftop Arena</div>
   </main>
   <script type="module" src="/src/main.js"></script>
 </body>

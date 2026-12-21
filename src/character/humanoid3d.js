@@ -4,6 +4,7 @@ import { createInkOutlineMaterial, createOutlinedMesh, createSlamDunkMaterial } 
 import { loft, panel } from './geometry.js';
 import { paintedTexture } from './cloth.js';
 import { buildHand } from './hands.js';
+import { dressTorso, dressLeg, fabric } from './wardrobe.js';
 import { buildHead } from './head.js';
 
 function latheSegment(points, radialSegs = 14) {
@@ -46,6 +47,8 @@ export class Humanoid3D {
     this.rig = new CharacterSkeleton(this.root, profile);
     this.bones = this.rig.bones;
 
+    const { look } = profile;
+    const { width = 1, waist = 1, legs = 1, arms = 1 } = look || {};
     const pal = {
       skin: '#ebb182',
       skinShadow: '#b0694b',
@@ -77,25 +80,29 @@ export class Humanoid3D {
     const painted = (material, part) => {
       const result = material.clone();
       result.uniforms.uUseMap.value = 1;
-      result.uniforms.uMap.value = paintedTexture(part, pal);
+      result.uniforms.uMap.value = paintedTexture(part, pal, look?.pinstripe && ['thigh', 'shin'].includes(part) ? 'pinstripe' : look?.radio ? 'piping' : null);
       return result;
     };
     const cotton = painted(matShirt, 'shirt');
-    const sleeves = painted(matShirt, 'sleeve');
+    const outer = look?.jacket && fabric(look.jacket, 'shirt', pal, look.pinstripe ? 'pinstripe' : look.quilt ? 'quilt' : null);
+    const sleeves = outer && !look.vest ? fabric(look.jacket, 'sleeve', pal) : painted(matShirt, 'sleeve');
     const trousers = painted(matPants, 'thigh');
     const calves = painted(matPants, 'shin');
     const matTie = createSlamDunkMaterial({ color: pal.tie, shadowColor: pal.tieShadow, inkColor: pal.ink, threshold: .08 });
     const matHair = createSlamDunkMaterial({ color: pal.hair, shadowColor: pal.hairShadow, deepShadowColor: '#09070a', inkColor: pal.ink, hatchStrength: 0.45 });
     const matShoe = createSlamDunkMaterial({ color: pal.shoe, shadowColor: pal.shoeShadow, inkColor: pal.ink, hatchStrength: 0.5 });
-    const forearm = painted(matSkin, 'forearm');
+    const forearm = look?.longSleeve ? fabric(look.longSleeve, 'sleeve', pal) : painted(matSkin, 'forearm');
     const leather = painted(matShoe, 'shoe');
     const matBelt = createSlamDunkMaterial({ color: pal.belt, shadowColor: '#100b0c', inkColor: pal.ink });
     const matGold = createSlamDunkMaterial({ color: pal.gold, shadowColor: '#997538', inkColor: pal.ink, hatchStrength: 0.25 });
 
     const matUnder = createSlamDunkMaterial({ color: '#593224', shadowColor: '#2c1917' });
-    const matInner = createSlamDunkMaterial({ color: '#aa5937', shadowColor: '#663220', deepShadowColor: '#441e18' });
+    const matInner = look ? matSkin : createSlamDunkMaterial({ color: '#aa5937', shadowColor: '#663220', deepShadowColor: '#441e18' });
     const matStitch = createSlamDunkMaterial({ color: '#765044', shadowColor: '#382425' });
-    const matRoll = createSlamDunkMaterial({ color: '#e2ac81', shadowColor: '#916b55', deepShadowColor: '#55403b' });
+    const matRoll = look ? (look.polo ? fabric('#eed5aa', null, pal) : sleeves) : createSlamDunkMaterial({ color: '#e2ac81', shadowColor: '#916b55', deepShadowColor: '#55403b' });
+    const paper = fabric('#ffe5c2', null, pal);
+    const trim = { fine: outFine, ink: outBody, leather: matBelt, metal: matGold,
+      cotton: matShirt, outer, paper, trousers: matPants };
     const d = profile.dimensions;
     const smooth = THREE.MathUtils.smoothstep;
     const pair = (a, b, t) => [[a, 1 - t], [b, t]];
@@ -105,6 +112,7 @@ export class Humanoid3D {
       [-0.098, 0.03, 0.052], [-0.079, 0.126, 0.095, -0.012],
       [-0.025, 0.168, 0.127, -0.01], [0.057, 0.155, 0.11], [0.077, 0.114, 0.08],
     ]);
+    seat.scale(waist, 1, waist);
     this.rig.skin(seat, matPants, outBody, 'pelvis', (y, x) => {
       const flex = .38 * smooth(-y, -.045, .085) * smooth(Math.abs(x), .018, .095);
       return pair('pelvis', x > 0 ? 'leftThigh' : 'rightThigh', flex);
@@ -125,6 +133,13 @@ export class Humanoid3D {
       hips.add(loop);
     }
 
+    for (const accessory of hips.children.filter(part => !part.isBone)) {
+      accessory.position.x *= waist;
+      accessory.position.z *= waist;
+      accessory.scale.x *= waist;
+      accessory.scale.z *= waist;
+    }
+
     // Rigid collar and tie share the chest frame, with their pattern origin
     // at the waist. The shirt itself bends through three spine influences.
     const shirt = new THREE.Group();
@@ -137,6 +152,8 @@ export class Humanoid3D {
       [0.33, 0.199, 0.135], [0.414, 0.199, 0.121], [0.464, 0.171, 0.097],
       [0.498, 0.078, 0.076], [0.501, 0.001, 0.001],
     ], 28, (p, a, row) => {
+      p.x *= THREE.MathUtils.lerp(waist, width, smooth(p.y, .16, .34));
+      p.z *= waist;
       if (row >= 2 && row <= 5) {
         p.y += 0.017 * Math.sin(3 * a + row * 0.6);
         p.x += 0.009 * Math.cos(5 * a - row * 0.4);
@@ -144,13 +161,14 @@ export class Humanoid3D {
       if (row >= 5 && row <= 7) p.z += 0.005 * Math.sin(7 * a);
       if (row >= 8) p.y -= .064 * Math.max(0, 1 - Math.abs(a) / .93);
     });
-    this.rig.skin(chestGeo, cotton, outBody, 'pelvis', (y, x) => {
+    const chestWeights = (y, x) => {
       if (y < .16) return pair('pelvis', 'spine', smooth(y, .05, .16));
       const shoulder = smooth(y, .28, .43) * smooth(Math.abs(x), .07, .18) * .55;
       const chest = smooth(y, .16, .32);
       return [['spine', 1 - chest], ['chest', chest - shoulder],
         [x > 0 ? 'leftClavicle' : 'rightClavicle', shoulder]];
-    });
+    };
+    this.rig.skin(chestGeo, cotton, outBody, 'pelvis', chestWeights);
 
     // Open shirt, with the shaded neck visible through the V. The two
     // triangular collar points turn back over the knot.
@@ -165,9 +183,11 @@ export class Humanoid3D {
         [.011 * s, -.006], [.047 * s, .056], [.047 * s, .123],
         [.077 * s, .108], [.097 * s, .051], [.127 * s, -.032],
         [.059 * s, .008], [.037 * s, -.013],
-      ]), matRoll, outFine);
+      ]), look ? matShirt : matRoll, outFine);
       point.rotation.set(-.68, s * .42, s * .05);
       point.position.set(0, .446, .154);
+      point.position.z *= waist;
+      point.visible = !look?.turtleneck && !look?.cropped;
       shirt.add(point);
     }
 
@@ -179,6 +199,8 @@ export class Humanoid3D {
     const welt = new THREE.Mesh(new THREE.BoxGeometry(.074, .0025, .002), matStitch);
     welt.position.set(0, .027, .009);
     pocket.add(welt);
+    pocket.visible = !look || !!look.pocket;
+    pocket.position.z *= waist;
     shirt.add(pocket);
 
     const knot = createOutlinedMesh(new THREE.CylinderGeometry(0.036, 0.02, 0.047, 6), matTie, outFine);
@@ -205,9 +227,20 @@ export class Humanoid3D {
       [-.022, 0], [.029, 0], [.021, -.134], [-.022, -.178], [-.057, -.123],
     ]), matTie, outFine));
     this.tieUpper.add(this.tieLower);
+    knot.visible = this.tieUpper.visible = !look || !!look.tie;
+    knot.position.z = this.tieUpper.position.z = .163 * waist;
+    if (look?.stripedTie) {
+      for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(.042 + .004 * i, .021, .003), i % 2 ? paper : fabric('#223446', null, pal));
+        stripe.rotation.z = .49;
+        stripe.position.set(-.005 * (i % 3), -.035 - .048 * (i % 3), .011);
+        (i < 3 ? this.tieUpper : this.tieLower).add(stripe);
+      }
+    }
     shirt.add(this.tieUpper);
+    if (look) dressTorso(this.rig, shirt, look, pal, trim, chestWeights);
 
-    this.updateHead = buildHead(this.rig, pal, {
+    this.updateHead = buildHead(this.rig, pal, { look,
       skin: matSkin, hair: matHair, fine: outFine, ink: outBody,
     });
 
@@ -226,7 +259,9 @@ export class Humanoid3D {
           p.x += .009 * Math.cos(4 * a - row);
         }
       });
-      sleeveGeo.scale(1, uLen / .30, 1);
+      const sleeveLength = look?.polo ? .69 : 1;
+      const sleeveWidth = Math.max(.9, arms);
+      sleeveGeo.scale(sleeveWidth, uLen / .30 * sleeveLength, sleeveWidth);
       const cuff = createOutlinedMesh(loft([
         [-0.032, 0.067, 0.069], [-0.028, 0.079, 0.083], [0.007, 0.08, 0.084],
         [0.012, 0.074, 0.078], [0.019, 0.084, 0.085], [0.03, 0.081, 0.084],
@@ -236,7 +271,10 @@ export class Humanoid3D {
       }), matRoll, outFine);
       cuff.scale.set(1.23, 1.16, 1.17);
       cuff.children[0].name = side + 'Cuff';
-      cuff.position.y = -.838 * uLen;
+      cuff.scale.x *= sleeveWidth;
+      cuff.scale.z *= sleeveWidth;
+      if (look?.polo) cuff.scale.y = .39;
+      cuff.position.y = -.838 * uLen * sleeveLength;
       cuff.rotation.x = -0.39;
       upperGroup.add(cuff);
       this.rig.skin(sleeveGeo, sleeves, outBody, side + 'UpperArm', y =>
@@ -250,8 +288,10 @@ export class Humanoid3D {
         [-fLen * .53, .045, .046, .005], [-fLen * .32, .054, .055, .007],
         [-.055, .055, .057, .006], [-.029, .053, .053, .002],
         [0, .052, .053, -.004], [.029, .05, .052], [.053, .049, .051],
-        [uLen * .32, .047, .049],
+        [uLen * (look?.polo ? .57 : .32), .047, .049],
       ], 16);
+      const foreWidth = look?.longSleeve ? arms * 1.29 : arms;
+      foreGeo.scale(foreWidth, 1, foreWidth);
       this.rig.skin(foreGeo, forearm, outBody, side + 'Elbow', y => {
         if (y >= 0) return pair(side + 'Elbow', side + 'UpperArm', smooth(y, 0, .054));
         if (y > -.055) return pair(side + 'Elbow', side + 'Forearm', smooth(-y, 0, .055));
@@ -260,7 +300,7 @@ export class Humanoid3D {
           : pair(side + 'Twist', side + 'Hand', t * 2 - 1);
       });
 
-      if (side === 'left') {
+      if (side === 'left' && (!look || look.watches)) {
         const band = createOutlinedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.036, 16), matBelt, outFine);
         band.position.y = 0.045;
         const dial = createOutlinedMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 12), matGold, outFine);
@@ -274,7 +314,9 @@ export class Humanoid3D {
       }
 
       const hand = buildHand(side, pal, { skin: matSkin, fine: outFine, ink: outBody });
-      hand.fist.scale.multiplyScalar(1.13);
+      hand.fist.scale.multiplyScalar(1.13 * Math.sqrt(arms));
+      hand.palm.scale.multiplyScalar(Math.sqrt(arms));
+      hand.relaxed.scale.multiplyScalar(Math.sqrt(arms));
       wrist.add(hand.root);
       this.hands[side] = hand;
     }
@@ -308,6 +350,18 @@ export class Humanoid3D {
         }
         if (row !== 8) p.z += .007 * Math.cos(4 * a + row * .22);
       });
+      if (look) {
+        thighGeo.scale(legs, 1, legs);
+        shinGeo.scale(legs, 1, legs);
+        const p = shinGeo.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const taper = 1 - smooth(p.getY(i), -shinLen, -.085);
+          const k = 1 + taper * (look.wideHem ? .46 : look.cargo ? .12 : -.11);
+          p.setXYZ(i, p.getX(i)*k, p.getY(i), p.getZ(i)*k);
+        }
+        shinGeo.computeVertexNormals();
+        dressLeg(this.rig, side, look, trim);
+      }
       if (side === 'left') {
         for (const { attributes: { uv } } of [thighGeo, shinGeo]) {
           for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
@@ -347,16 +401,16 @@ export class Humanoid3D {
         [-0.052, 0.001, 0.001, 0.08],
       ], 20, (p, a) => {
         p.x *= 1.52 - .22 * Math.sin(a) ** 2;
-      }), matBelt, outFine);
+      }), look?.sneakers ? paper : matBelt, outFine);
       const shoeHeel = createOutlinedMesh(new THREE.CylinderGeometry(0.052, 0.049, 0.023, 12), matBelt, outFine);
       shoeHeel.position.set(0, -0.068, -0.013);
       shoeWelt.scale.z = 1.07;
       footGroup.add(shoeUpper, shoeWelt, shoeHeel);
       for (let i = 0; i < 3; i++) {
-        const lace = createOutlinedMesh(new THREE.BoxGeometry(.078, .006, .008), matStitch, outFine);
+        const lace = createOutlinedMesh(new THREE.BoxGeometry(.078, .006, .008), look?.sneakers ? paper : matStitch, outFine);
         lace.position.set(0, .047 - .014 * i, .071 + i * .016);
         lace.rotation.set(.63, i % 2 ? .19 : -.19, 0);
-        footGroup.add(lace);
+        if (!look || look.boots || look.sneakers || look.pinstripe) footGroup.add(lace);
       }
     }
 
@@ -428,8 +482,9 @@ export class Humanoid3D {
       const h = this.hands[side];
       const open = side === 'left' ? pose.leftHandOpen : pose.rightHandOpen;
       const sc = side === 'left' ? (pose.leftHandScale || 1) : (pose.rightHandScale || 1);
-      h.fist.visible = !open;
-      h.palm.visible = !!open;
+      h.relaxed.visible = pose.action === 'walk';
+      h.fist.visible = !open && !h.relaxed.visible;
+      h.palm.visible = !!open && !h.relaxed.visible;
       h.root.scale.setScalar(sc);
     }
 

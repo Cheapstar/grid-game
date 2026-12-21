@@ -3,26 +3,40 @@
 ## Project overview
 
 Versus — After Hours is a browser-based 3D training game staged in an illustrated
-2.5D alley. The playable worker is a 3D character with an anime-inspired drawn
+2.5D rooftop arena. The playable worker is a 3D character with an anime-inspired drawn
 appearance: stepped cel lighting, dark ink outlines, textured cloth, and
 expression-specific face art. Animation and physics operate in 3D so the
-character can turn, attack, jump, vault, and fall from any direction.
+character can turn, run, attack and fall from any direction.
 
 ## Character art
+
+The Clock Out roster uses the four 1536 × 1024 sheets in `concept/`.
+`Employees01.png` and `Employees02.png` supply the first row. The management
+art labelled 03 is in `Management02.png`, and 04 is in `Management01.png`.
+Keep those filenames stable. The selector crops portraits from the originals.
+
+Add profiles, guard targets and wardrobe choices in `src/characters/roster.js`.
+Keep IDs stable, including `worker` for Software Developer. The profiles share
+move timing. Guard substitution preserves completed turns in the kick clips.
+For a new outfit, fit the skinned layers in `src/character/wardrobe.js` and
+trace cloth strips in `src/characters/staff-paint.js`. Check the shared knee
+row and keep paint samples inside the garment, clear of hands and accessories.
+The in-game selector lives in `src/roster-menu.js`. Switching fighters frees
+the previous world and mesh resources, while resetting keeps the fighter.
 
 Use [CharacterArt.png](concept/CharacterArt.png) for the worker. Match the
 large three-quarter figure for proportions, hair, glasses, both raised fists,
 the rolled sleeves, charcoal trousers and burgundy tie. The user prefers a
-smaller guard than the inset. Target roughly 101 pixels in the alley's
-1672-pixel-wide coordinate system. That gives about 12% of screen height
+smaller guard than the inset. Target roughly 101 pixels in the rooftop's
+1660-pixel-wide coordinate system. That gives about 12% of screen height
 at 16:9 and 14% at 2558 × 1184. X retains the close-up framing.
 
 Keep the brush texture attached to the model. The light comes from the cool
-sky on the left and warm lanterns on the right. Keep the reflected colors
+sky and warm office lighting. Keep the reflected colors
 in short strokes. Preserve flat color inside each cel. Adjust `modelScale`
-in `src/game.js` for fighter size relative to the street. This also affects
+in `src/game.js` for fighter size relative to the terrace. This also affects
 contact distances and stride length. `desktopZoom` in `src/render.js` frames
-the entire alley. The live model uses a shared Three.js skeleton. Run
+the rooftop. The live model uses a shared Three.js skeleton. Run
 `NO_CAPTURES=1 npm test` for checks without saving previews.
 
 The worker uses `concept/CharacterArt.png` as a runtime texture. Keep the
@@ -57,6 +71,19 @@ blend weights, silhouette proportions and the moving seam.
 - `src/character/ragdoll.js`: Rapier bodies, constraints, and recovery.
 - `src/render.js`, `src/game.js`, and `src/effects.js`: scene composition,
   world integration, and combat effects.
+
+## Rooftop Arena
+
+Keep the original 1660 × 948 `concept/RooftopArena.png`. The floor patch in
+`src/rooftop-floor.png` covers the two painted fighters and their reflections.
+Masks in `src/rooftop.frag` and Rapier perimeter vertices in `src/game.js`
+use source pixels with the origin at the top left. Keep the terrace anchored
+to the colliders and apply camera parallax only to the distant panorama.
+The open training floor has a single punching bag and a solid perimeter.
+Aerial techniques handle their own takeoff and landing.
+`src/rooftop.js` passes the same simulation clock to the shader and
+`src/roof-papers.js`. Preserve pause, half speed and reduced-motion behavior.
+`tests/rooftop.mjs` checks changes in the rendered regions without saving images.
 
 ## Extending the skeleton
 
@@ -127,6 +154,7 @@ npm run build
 node tests/motion.mjs
 node tests/gait.mjs
 node tests/techniques.mjs
+node tests/roster.mjs
 NO_CAPTURES=1 npm test
 ```
 

@@ -24,3 +24,11 @@ Stack:
 Threejs
 Rapier
 etc.
+
+STORY :
+
+Career :
+
+First is competitive employee round
+Second is frustrated intern
+Second is frustrated employee

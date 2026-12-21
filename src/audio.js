@@ -1,5 +1,5 @@
 // Synthesize the rain bed once. Independent channels scatter the patter across
-// the alley, while sparse, short noise bursts suggest drops hitting the ground.
+// the roof, while sparse, short noise bursts suggest drops hitting the ground.
 function rainBuffer(ctx) {
   const rate = 22050;
   const rain = ctx.createBuffer(2, rate * 7, rate);
@@ -71,12 +71,17 @@ export class Sound {
       env.gain.linearRampToValueAtTime(peak, start + attack);
       env.gain.exponentialRampToValueAtTime(.0001, start + duration);
       voice.connect(env).connect(this.master);
-      source.start(start, type === 'air' ? Math.random() * 6 : 0);
+      // Leave enough buffer for the full thunder tail, even at a late offset.
+      source.start(start, type === 'air' ? Math.random() * (this.noise.duration - duration) : 0);
       source.stop(start + duration);
       return voice.frequency;
     };
 
     switch (event) {
+      case 'thunder':
+        layer('air', 157, 52, 2.4, .62, .12);
+        layer('air', 95, 46, 3.2, .48, .24, .28);
+        break;
       case 'takeoff':
         layer('air', 680, 3300, .27, .48, .043);
         layer('sine', 154, 299, .17, .048, .02);
@@ -89,10 +94,6 @@ export class Sound {
       case 'slip':
         layer('sine', 400, 950, .15, .036, .012, .21);
         layer('air', 3000, 810, .26, .39, .018, .14);
-        break;
-      case 'slide':
-        layer('air', 2700, 360, .59, .53, .055);
-        layer('air', 5000, 1500, .46, .26, .14);
         break;
       case 'stamp':
         layer('air', 275, 1900, .6, .31, .41);

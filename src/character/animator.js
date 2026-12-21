@@ -45,7 +45,7 @@ function evalClip3D(clip, t, profile, extras) {
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const av = a[key], bv = b[key];
       if (Array.isArray(av) || Array.isArray(bv)) {
-        if (key.endsWith('PalmTarget') && (!av || !bv)) pose[key] = av || bv;
+        if ((key.endsWith('PalmTarget') || key.endsWith('ElbowPole')) && (!av || !bv)) pose[key] = av || bv;
         else pose[key] = (av || bv).map((_, j) => channel(clip, i, key, j, x));
       } else if (typeof av === 'number' || typeof bv === 'number') {
         pose[key] = channel(clip, i, key, null, x);
@@ -91,6 +91,8 @@ export class CharacterAnimator {
     this.glassesVel = 0;
     this.squashSpring = 0;
     this.squashVel = 0;
+    this.walkDrive = 0;
+    this.blendTravel = 0;
     this.currentPose = this.evaluateNominal({ action: 'idle', time: 0 });
   }
 
@@ -98,6 +100,7 @@ export class CharacterAnimator {
     if (!fromPose) return;
     this.fromPose = fromPose;
     this.blendElapsed = 0;
+    this.blendTravel = 0;
     this.blendDuration = Math.max(0.02, duration);
   }
 
@@ -123,6 +126,10 @@ export class CharacterAnimator {
       t = 0,
       ragdoll = false,
     } = state;
+
+    // Load the chest into the first step and ease it back under braking.
+    const drive = action === 'walk' ? Math.max(-1, Math.min(1, accelForward / 8)) : 0;
+    this.walkDrive += (drive - this.walkDrive) * (1 - Math.exp(-14 * dt));
 
     // 1. 3D Crimson Tie pendulum (pitch trails backward during sprint/acceleration, roll banks on turns).
     const targetPitch = action === 'run'
@@ -187,7 +194,7 @@ export class CharacterAnimator {
 
     if (clip) {
       const skel = evalClip3D(clip, t, this.profile, extras);
-      if (action === 'special' || action === 'slide') {
+      if (action === 'special') {
         skel.tiePitch = skel.tiePitch * 0.5 + this.tiePitch * 0.5;
         skel.tieRoll = skel.tieRoll * 0.5 + this.tieRoll * 0.5;
       }
@@ -219,7 +226,7 @@ export class CharacterAnimator {
 
     if (action === 'walk' || action === 'run') {
       const gait = action === 'run' ? run : walk;
-      const pose = gait({ stride, speed, turnBank }, this.profile);
+      const pose = gait({ stride, speed, turnBank, time, drive: this.walkDrive }, this.profile);
       pose.pelvisPos[1] += this.squashSpring * 0.5;
       return pose3DToSkeleton(pose, this.profile, {
         ...extras,
@@ -287,6 +294,8 @@ export class CharacterAnimator {
       const wasClip = !!this.clips[this.lastAction];
       const isClip = !!this.clips[action];
       if (this.currentPose.ragdoll) this.startTransition(this.currentPose, 0.28);
+      else if (action === 'walk' && this.lastAction === 'idle') this.startTransition(this.currentPose, .24);
+      else if (action === 'idle' && this.lastAction === 'walk') this.startTransition(this.currentPose, .42);
       else if (!isClip) this.startTransition(this.currentPose, wasClip ? 0.08 : 0.11);
       else if (!wasClip) this.startTransition(this.currentPose, 0.06);
       this.lastAction = action;
@@ -299,7 +308,8 @@ export class CharacterAnimator {
       this.blendElapsed = Math.min(this.blendDuration, this.blendElapsed + dt);
       const u = this.blendElapsed / this.blendDuration;
       const smooth = u * u * (3 - 2 * u);
-      this.currentPose = blendSkeletonPoses3D(this.fromPose, targetPose, smooth, this.profile);
+      if (action === 'walk') this.blendTravel += (state.speed || 0) * dt;
+      this.currentPose = blendSkeletonPoses3D(this.fromPose, targetPose, smooth, this.profile, this.blendTravel, u);
       if (this.blendElapsed >= this.blendDuration) {
         this.fromPose = null;
       }

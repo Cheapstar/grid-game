@@ -1,10 +1,11 @@
 import './style.css';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Game, bag, ledges, dt, moves, cooldown, project } from './game.js';
+import { Game, bag, dt, moves, cooldown, project } from './game.js';
 import { Sound } from './audio.js';
 import { createView } from './render.js';
 import { moveIcon } from './move-icons.js';
 import { Inspector } from './inspector.js';
+import { rosterMenu } from './roster-menu.js';
 
 const $ = selector => document.querySelector(selector);
 const menu = $('#menu');
@@ -37,7 +38,7 @@ for (const [name, move] of Object.entries(moves)) {
     + '<b>' + move.label + '</b>';
   button.setAttribute('aria-label', move.label);
   if (move.followUp) button.title = 'Tap twice for a ' + (move.strikeHand ? 'left hook' : 'spinning hook kick');
-  $(move.ultimate ? '#specials' : move.power ? '#combat' : '#parkour').append(button);
+  $(move.ultimate ? '#specials' : '#combat').append(button);
   buttons[name] = button;
 }
 
@@ -53,6 +54,7 @@ function start(game, view) {
     ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', ShiftRight: 'ShiftLeft',
   };
   const keycaps = [...document.querySelectorAll('[data-code]')];
+  const movementKeys = new Set(keycaps.map(key => key.dataset.code));
   const hits = $('#hits');
 
   const inspector = new Inspector(
@@ -101,10 +103,22 @@ function start(game, view) {
   for (const [name, b] of Object.entries(buttons)) {
     b.onclick = () => { if (!paused) game.trigger(name); };
   }
-  function showMoves(open) {
+  function pauseForSelection(open) {
     game.keys.clear();
     paused = open;
     audio.setEnabled(!open && sound);
+    last = performance.now();
+  }
+  const handleRosterKey = rosterMenu(game.character, pauseForSelection, fighter => {
+    const previous = game;
+    game = new Game(previous.effect, fighter);
+    previous.world.free();
+    accumulator = 0;
+    draw();
+    last = performance.now();
+  });
+  function showMoves(open) {
+    pauseForSelection(open);
     if (open) moveList.showModal();
     else {
       moveList.close();
@@ -150,8 +164,7 @@ function start(game, view) {
   document.addEventListener('fullscreenchange', () => {
     $('#full').setAttribute('aria-pressed', String(!!document.fullscreenElement));
   });
-  // Restore the Space jump shortcut after pointer clicks. Keyboard navigation
-  // keeps normal button focus and Enter/Space activation.
+  // Preserve button focus for keyboard navigation only.
   document.addEventListener('click', e => {
     if (e.detail > 0) e.target.closest('button')?.blur();
   });
@@ -159,19 +172,20 @@ function start(game, view) {
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.ctrlKey) return;
     const code = e.code;
+    if (!menu.open && !moveList.open && handleRosterKey(e)) return;
+    if ($('#roster').open) return;
     if (code === 'KeyT' && !menu.open) {
       if (!e.repeat) showMoves(!moveList.open);
       return;
     }
     if (moveList.open && moves[bindings[code]]?.group && !e.repeat) showMoves(false);
     if (paused) return;
-    if (code === 'Space' && e.target instanceof HTMLButtonElement) return;
     if (bindings[code] || arrows[code] || commands[code] || code === 'KeyB') e.preventDefault();
     if (e.repeat) return;
     if (code === 'KeyB') inspector.impact();
     else if (commands[code]) $(commands[code]).click();
     else if (bindings[code]) game.trigger(bindings[code]);
-    else game.keys.add(code);
+    else if (arrows[code] || movementKeys.has(code)) game.keys.add(code);
   });
   window.addEventListener('keyup', e => game.keys.delete(e.code));
   window.addEventListener('blur', () => game.keys.clear());
@@ -188,8 +202,10 @@ function start(game, view) {
     }
   }
   const snapshot = () => ({
-    coordinates: 'Metres from spawn, +x down-right, +z down-left, y up. Screen coordinates in alley artwork pixels.',
+    coordinates: 'Metres from spawn, +x down-right, +z down-left, y up. Screen coordinates in rooftop artwork pixels.',
     character: game.character.id,
+    characterName: game.character.name,
+    team: game.character.team,
     position: game.pos,
     screen: project(game.pos),
     action: game.move?.name || '',
@@ -211,7 +227,6 @@ function start(game, view) {
     speed,
     sound,
     bag,
-    ledges,
     hint: game.hintTime > 0 ? game.hint : '',
   });
   window.__versus = {
@@ -242,5 +257,5 @@ try {
   start(new Game((event, info) => audio.play(event, info)), view);
 } catch (error) {
   console.error(error);
-  $('#loading').textContent = 'Unable to open Neon Alley. Check WebGL and reload.';
+  $('#loading').textContent = 'Unable to open Rooftop Arena. Check WebGL and reload.';
 }

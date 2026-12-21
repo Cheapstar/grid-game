@@ -27,7 +27,7 @@ function digit(rows, axis = across) {
   });
 }
 
-function handGeometry(closed) {
+function handGeometry(closed, relaxed = false) {
   const parts = [loft([
     [-88, 1, 1], [-79, 22, 44, 2], [-65, 31, 54, 1],
     [-41, 32, 49], [-20, 31, 39], [4, 33, 33],
@@ -44,6 +44,18 @@ function handGeometry(closed) {
     const r = [16, 16, 15, 13][i];
     const splay = [12, 3, -6, -17][i];
     const length = [78, 87, 80, 65][i];
+    if (relaxed) {
+      // Let the fingers curl progressively from index to little finger.
+      const curl = 26 + i * 7;
+      parts.push(digit([
+        [3, -55, z * .8, r], [4, -h, z * .94, r - 1],
+        [1, -h - length * .39, z, r - 3],
+        [-curl * .36, -h - length * .66, z, r - 2],
+        [-curl * .71, -h - length * .81, z * .98, r - 4],
+        [-curl, -h - length * .86, z * .96, 2],
+      ]));
+      continue;
+    }
     parts.push(digit(closed ? [
       [9, -42, z * 0.75, 7], [18, -61, z * 0.94, r + 1],
       [21, -h + 6, z, r + 1], [17, -h, z, r + 1],
@@ -64,6 +76,9 @@ function handGeometry(closed) {
     [-5, -14, 17, 13], [-19, -32, 37, 21], [-32, -47, 46, 20],
     [-46, -59, 46, 17], [-52, -64, 36, 17], [-53, -67, 15, 14],
     [-52, -67, 8, 10], [-50, -66, 4, 2],
+  ] : relaxed ? [
+    [-3, -13, 16, 14], [-17, -36, 34, 21], [-22, -51, 49, 18],
+    [-26, -70, 58, 15], [-31, -88, 62, 12], [-32, -96, 62, 3],
   ] : [
     [-3, -13, 16, 14], [-17, -36, 34, 21], [-19, -52, 54, 18],
     [-23, -63, 69, 16], [-26, -76, 80, 14], [-32, -92, 91, 11],
@@ -114,10 +129,12 @@ export function buildHand(side, palette, { skin, fine }) {
   const root = new THREE.Group();
   const fist = createOutlinedMesh(handGeometry(true), skin, fine);
   const palm = createOutlinedMesh(handGeometry(false), skin, fine);
+  const relaxed = createOutlinedMesh(handGeometry(false, true), skin, fine);
   fist.add(brushMarks(true, palette));
   palm.add(brushMarks(false, palette));
-  for (const hand of [fist, palm]) hand.scale.x = side === 'left' ? 1 : -1;
+  relaxed.add(brushMarks(false, palette));
+  for (const hand of [fist, palm, relaxed]) hand.scale.x = side === 'left' ? 1 : -1;
   palm.rotation.x = -0.48;
-  root.add(fist, palm);
-  return { root, fist, palm };
+  root.add(fist, palm, relaxed);
+  return { root, fist, palm, relaxed };
 }

@@ -117,21 +117,6 @@ export const falling = {
   tiePitch: 48,
 };
 
-export const landAbsorb = {
-  pelvisPos: [0, 0.56, 0.04],
-  pelvisRot: [14, -14, 0],
-  spineRot: [20, 16, 0],
-  headRot: [-22, -2, 0],
-  leftFootTarget: [0.14, 0.085, 0.24],
-  rightFootTarget: [-0.16, 0.085, -0.26],
-  leftUpperArmRot: [-42, 8, 22],
-  leftElbowBend: 18,
-  rightUpperArmRot: [-38, 20, -14],
-  rightElbowBend: 98,
-  leftHandOpen: true,
-  tiePitch: 22,
-};
-
 // punch_sketches.png. Turn the hips before the shoulders, then open the
 // right elbow over the last few frames. The lead foot stays planted.
 const punchCoil = {
@@ -432,43 +417,6 @@ const turnLand = {
   tieRoll: -29,
 };
 
-// One-handed speed vault.
-const vaultPlant = {
-  pelvisPos: [-0.04, 0.86, 0.04],
-  pelvisRot: [18, 28, -24],
-  spineRot: [34, -18, 14],
-  headRot: [-36, -10, 6],
-  leftThighRot: [-78, 14, 24],
-  leftKneeBend: 110,
-  rightThighRot: [-62, 18, 18],
-  rightKneeBend: 114,
-  rightUpperArmRot: [-18, 12, -26],
-  rightElbowBend: 10,
-  rightHandOpen: true,
-  leftUpperArmRot: [18, -18, 34],
-  leftElbowBend: 68,
-  tiePitch: 46,
-  tieRoll: 22,
-};
-
-// 3D Low Palm-Braced Dragon Sweep (slam_dunk_concept_art).
-const sweepLow = {
-  pelvisPos: [0, 0.36, 0.04],
-  pelvisRot: [8, -28, 6],
-  spineRot: [22, 18, -8],
-  headRot: [-22, 8, 4],
-  leftFootTarget: [-0.14, 0.085, -0.20],
-  rightFootTarget: [0.06, 0.085, 0.64],
-  rightFootRot: [-32, 0, 0],
-  leftUpperArmRot: [-16, 12, 34],
-  leftElbowBend: 8,
-  leftHandOpen: true,
-  rightUpperArmRot: [-42, 18, -14],
-  rightElbowBend: 96,
-  tiePitch: 28,
-  tieRoll: -16,
-};
-
 // 3D Twin-Palm Fa Jin Charge & Discharge (Overtime).
 const palmCharge = {
   pelvisPos: [0, 0.72, -0.04],
@@ -552,42 +500,6 @@ export const workerClips = {
   leap,
   tuck,
   falling,
-  jump: [
-    [0, guard],
-    [0.10, crouch],
-    [0.24, leap],
-    [0.44, tuck],
-    [0.62, tuck],
-    [0.78, falling],
-    [0.90, landAbsorb],
-    [1, guard],
-  ],
-  vault: [
-    [0, guard],
-    [0.10, crouch],
-    [0.24, leap],
-    [0.44, vaultPlant],
-    [0.62, { ...vaultPlant, pelvisRot: [12, 10, -10], spineRot: [24, -8, 6], tiePitch: 56 }],
-    [0.78, falling],
-    [0.90, landAbsorb],
-    [1, guard],
-  ],
-  drop: [
-    [0, guard],
-    [0.18, leap],
-    [0.48, falling],
-    [0.68, falling],
-    [0.84, landAbsorb],
-    [1, guard],
-  ],
-  slide: [
-    [0, guard],
-    [0.10, crouch],
-    [0.22, sweepLow],
-    [0.70, { ...sweepLow, pelvisPos: [0, 0.37, 0.06], tiePitch: 22 }],
-    [0.88, crouch],
-    [1, guard],
-  ],
   punch: [
     [0, guard],
     [0.15, punchCoil],

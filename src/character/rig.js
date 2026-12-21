@@ -102,24 +102,23 @@ export const DEFAULT_RADII = Object.freeze({
 });
 
 export const DEFAULT_MOVEMENT = Object.freeze({
-  walkSpeed: 3.1,
+  // Walk speed and its ramps are in model metres, matching the authored
+  // heel-to-heel distance even when the camera foreshortens a step.
+  walkSpeed: 1.68,
+  walkAccel: 11,
+  walkDecel: 13.5,
+  walkLean: 7,
+  walkSwing: 23,
+  walkElbow: 21,
+  walkChin: -2,
   runSpeed: 5.15,
   groundAccel: 40,
   groundDecel: 36,
   airAccel: 11,
   airDecel: 2.5,
   turnSpeed: 14,
-  slidePeakSpeed: 7.6,
-  jumpVelocity: 7.95,
-  dropLaunchVelocity: 3.45,
-  vaultMinVelocity: 8.65,
-  vaultClearance: 0.38,
-  vaultTravel: 0.62,
-  dropTravel: 0.36,
-  launchDelay: 0.09,
-  walkStrideScale: 4.3,
+  walkStrideScale: 4.08,
   runStrideScale: 2.55,
-  maxVaultReach: 3.65,
   queueWindow: 0.45,
   cooldown: 2.8,
 });
@@ -380,8 +379,11 @@ export function pose3DToSkeleton(pose, profile, extras = {}) {
       const chest = offset(pelvis, q.chest, 0, d.spineLength, 0);
       const shoulder = offset(chest, q.chest, sign * d.shoulderHalfSpan, -.02, 0);
       const [x, y, z] = pose[side + 'PalmTarget'];
+      // Floor supports flare the elbows. Standing guards can tuck them in
+      // or direct a bend independently of the wrist target.
+      const [px, py, pz] = pose[side + 'ElbowPole'] ?? [sign, .25, -.55];
       const { mid, end } = solveTwoBoneIK3D(shoulder, { x, y, z },
-        d.upperArmLength, d.forearmLength, { x: sign, y: .25, z: -.55 });
+        d.upperArmLength, d.forearmLength, { x: px, y: py, z: pz });
       const lifted = aimDown(q.chest, shoulder, mid);
       q[side + 'UpperArm'] = slerpQuat(arm, lifted, plant);
       q[side + 'Forearm'] = slerpQuat(q[side + 'Forearm'], aimDown(lifted, mid, end), plant);
@@ -429,7 +431,41 @@ export function pose3DToSkeleton(pose, profile, extras = {}) {
   };
 }
 
-export function blendSkeletonPoses3D(a, b, alpha, profile) {
+function soleHeight(foot, d) {
+  const height = z => -rotateVec(foot, { x: 0, y: -d.ankleHeight, z }).y;
+  return Math.max(height(-.27 * d.footLength), height(d.footLength));
+}
+
+function clearance(pose, side, d) {
+  return Math.max(0, pose.joints[side + 'Ankle'].y - soleHeight(pose.orientations[side + 'Foot'], d));
+}
+
+// Step out of guard over the planted front shoe. When braking, land the
+// swinging foot first, then bring the supporting foot back into stance.
+function guardStep(a, b, side, progress, travel, orientations, d) {
+  const entering = b.action === 'walk';
+  const first = entering ? 'right'
+    : clearance(a, 'left', d) > clearance(a, 'right', d) ? 'left' : 'right';
+  const moving = side === first;
+  const t = entering ? progress : moving ? Math.min(1, progress / .59) : Math.max(0, (progress - .41) / .59);
+  const u = t * t * (3 - 2 * t);
+  const foot = side + 'Foot';
+  orientations[foot] = slerpQuat(a.orientations[foot], b.orientations[foot], u);
+  const from = a.joints[side + 'Ankle'], to = b.joints[side + 'Ankle'];
+  const z = from.z - travel;
+  const reach = Math.hypot(to.x - from.x, to.z - z);
+  const liftPhase = entering ? (moving ? t : 0)
+    : Math.min(1, Math.max(0, progress * 2 - (moving ? 0 : 1)));
+  const lift = Math.min(.06, .14 * reach) * Math.sin(liftPhase * Math.PI) ** 2;
+  return {
+    x: from.x + (to.x - from.x) * u,
+    y: soleHeight(orientations[foot], d) + lift
+      + (1 - u) * clearance(a, side, d) + u * clearance(b, side, d),
+    z: z + (to.z - z) * u,
+  };
+}
+
+export function blendSkeletonPoses3D(a, b, alpha, profile, walkTravel = 0, progress = alpha) {
   if (!a) return b;
   if (!b || alpha <= 0) return a;
   if (alpha >= 1) return b;
@@ -448,17 +484,20 @@ export function blendSkeletonPoses3D(a, b, alpha, profile) {
   const d = profile.dimensions;
   let joints = solveJoints(pelvis, orientations, d);
   // The shortest rotation to standing can sweep a shoe through the floor.
-  // Bend only the affected knee so the pelvis still rises smoothly.
+  // For walk transitions, solve both feet along their separate step arcs.
   if (['idle', 'walk', 'run'].includes(b.action)) {
+    const changingStance = (a.action === 'walk' && b.action === 'idle')
+      || (a.action === 'idle' && b.action === 'walk');
     for (const side of ['left', 'right']) {
+      const ankle = changingStance ? guardStep(a, b, side, progress, walkTravel, orientations, d)
+        : joints[side + 'Ankle'];
       const foot = orientations[side + 'Foot'];
-      const ankle = joints[side + 'Ankle'];
-      const sole = z => ankle.y + rotateVec(foot, { x: 0, y: -d.ankleHeight, z }).y;
-      const floor = Math.min(sole(-0.27 * d.footLength), sole(d.footLength));
-      if (floor >= -1e-6) continue;
+      const floor = ankle.y - soleHeight(foot, d);
+      if (!changingStance && floor >= -1e-6) continue;
       const hip = joints[side + 'Hip'], knee = joints[side + 'Knee'];
-      const pole = { x: knee.x - hip.x, y: knee.y - hip.y, z: knee.z - hip.z };
-      const target = { ...ankle, y: ankle.y - floor };
+      const pole = changingStance ? rotateVec(foot, { x: 0, y: 0, z: 1 })
+        : { x: knee.x - hip.x, y: knee.y - hip.y, z: knee.z - hip.z };
+      const target = { ...ankle, y: ankle.y - Math.min(0, floor) };
       const { mid, end } = solveTwoBoneIK3D(hip, target, d.thighLength, d.shinLength, pole);
       orientations[side + 'Thigh'] = aimDown(orientations.pelvis, hip, mid);
       orientations[side + 'Shin'] = aimDown(orientations[side + 'Thigh'], mid, end);

@@ -13,10 +13,6 @@ function technique(group, key, label, duration, contact, limb, options = {}) {
 const punches = 'Punches', kicks = 'Ground kicks', turns = 'Rotating kicks', aerial = 'Aerial kicks';
 
 export const workerMoves = {
-  jump:    { key: 'Space', label: 'Jump', duration: 0.85 },
-  vault:   { key: 'KeyE', label: 'Parkour up', duration: 0.84 },
-  drop:    { key: 'KeyQ', label: 'Drop down', duration: 0.62 },
-  slide:   { key: 'KeyC', label: 'Slide', duration: 0.64, low: true },
   punch: {
     key: 'KeyJ', label: 'Punch', duration: 0.50, contact: 0.34, power: 1,
     plant: 0.23, strikeHand: 'right', stop: 0.05,
@@ -50,7 +46,7 @@ export const workerMoves = {
 
 export const workerProfile = createRigProfile({
   id: 'worker',
-  name: 'Office Worker',
+  name: 'Software Developer',
   moves: workerMoves,
   dimensions: { neckLength: 0.082, hipOffsetX: 0.092, shoulderHalfSpan: 0.182 },
   palette: {

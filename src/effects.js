@@ -99,8 +99,8 @@ export function marker(c, game, scale, showRig) {
       c.stroke();
     }
   }
-  if (game.landing > 0 || game.mode === 'slide') {
-    const motion = game.landing || 1-(game.time*4)%1;
+  if (game.landing > 0) {
+    const motion = game.landing;
     c.globalAlpha = motion*.85;
     for (let i = 0; i < 16; i++) {
       const d = 11 + Math.abs(Math.cos(67*i))*55;

@@ -4,9 +4,48 @@ import { Vector3 } from 'three';
 import { Humanoid3D } from '../src/character/humanoid3d.js';
 import { CharacterAnimator } from '../src/character/animator.js';
 import { workerCharacter } from '../src/characters/worker/index.js';
+import { staff } from '../src/characters/roster.js';
+import { bindStaffPaint } from '../src/characters/staff-paint.js';
 import { bindWorkerPaint, loadWorkerPaint } from '../src/characters/worker/paint.js';
 import { desktopZoom } from '../src/render.js';
 import { modelScale, px } from '../src/game.js';
+
+export async function checkWardrobe() {
+  const images = new Map();
+  for (const { id, profile, portrait, clips } of staff) {
+    if (!images.has(portrait.sheet)) {
+      const image = new Image();
+      image.src = portrait.sheet;
+      await image.decode();
+      if (image.width !== 1536 || image.height !== 1024) throw Error('Unexpected sheet size for ' + id);
+      images.set(portrait.sheet, image);
+    }
+    const model = new Humanoid3D(profile);
+    const animator = new CharacterAnimator(profile, clips);
+    model.applyPose(animator.evaluateNominal({ action: 'kick', t: .5 }));
+    model.root.updateMatrixWorld(true);
+    bindStaffPaint(model, id, { image: images.get(portrait.sheet) });
+    for (const side of ['left', 'right']) {
+      for (const part of ['UpperArm', 'Thigh', 'Knee']) {
+        const mesh = model.root.getObjectByName(side + part + ' skin');
+        const { artUV, position } = mesh.geometry.attributes;
+        if (artUV?.count !== position.count) throw Error('Missing paint on ' + id + ' ' + part);
+        for (let i = 0; i < artUV.count; i++) {
+          const x = artUV.getX(i), y = artUV.getY(i);
+          if (!(x > 0 && x < 1 && y > 0 && y < 1)) throw Error('Invalid paint on ' + id);
+        }
+      }
+    }
+    if (profile.look.jacket) {
+      const mesh = model.root.getObjectByName('jacket skin');
+      const point = new Vector3();
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, point);
+        if (!(point.length() < 3)) throw Error('Invalid jacket skin on ' + id);
+      }
+    }
+  }
+}
 
 export async function checkSkinning() {
   const { profile, clips } = workerCharacter;
@@ -44,14 +83,14 @@ export async function checkSkinning() {
   const aspect = (xMax - xMin) / (yMax - yMin);
   if (!(aspect > .78 && aspect < .91)) throw Error('Guard silhouette ratio ' + aspect);
   const guardHeight = (yMax - yMin) * modelScale * px;
-  // Check the fighter against the fixed alley artwork as well as the screen.
+  // Check the fighter against the fixed rooftop artwork as well as the screen.
   // A camera-only change cannot correct an oversized worker next to the doors.
-  if (!(guardHeight > 97 && guardHeight < 106)) throw Error('Guard height in alley ' + guardHeight);
+  if (!(guardHeight > 97 && guardHeight < 106)) throw Error('Guard height in rooftop ' + guardHeight);
   for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [2558, 1184]]) {
     const zoom = desktopZoom(width, height, false);
     const fraction = guardHeight * zoom / height;
     if (!(fraction > .115 && fraction < .145)) throw Error('Desktop guard height ' + fraction);
-    if (width / zoom > 1628 || height / zoom > 1032) throw Error('Camera outside alley');
+    if (width / zoom > 1628 || height / zoom > 930) throw Error('Camera outside rooftop');
     if (desktopZoom(width, height, true) < zoom * 1.8) throw Error('Close-up too small');
   }
   const near = (a, b, message) => {

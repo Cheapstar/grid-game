@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Patterns wrap the lofts from the back seam at 0/100 through the front at 50.
 // Heights run top to hem. The left trouser leg mirrors the right leg's pattern.
-export function paintedTexture(part, palette) {
+export function paintedTexture(part, palette, pattern) {
   const pants = part === 'thigh' || part === 'shin';
   const base = { forearm: palette.skin, shoe: palette.shoe }[part]
     ?? (pants ? palette.pants : palette.shirt);
@@ -209,6 +209,25 @@ export function paintedTexture(part, palette) {
     hatch(55, 91, 5, -8, 11);
   }
 
+  if (pattern === 'pinstripe') {
+    c.globalAlpha = .46;
+    c.fillStyle = '#e6b286';
+    for (let i=1; i<100; i+=4) c.fillRect(i, 0, .24, 100);
+  } else if (pattern === 'quilt') {
+    c.globalAlpha = .63;
+    c.strokeStyle = ink;
+    c.lineWidth = .6;
+    for (let i=-100; i<101; i+=12) {
+      c.beginPath();
+      c.moveTo(i, 0); c.lineTo(i+100, 100);
+      c.moveTo(i, 100); c.lineTo(i+100, 0);
+      c.stroke();
+    }
+  } else if (pattern === 'piping' && pants) {
+    c.globalAlpha = 1;
+    c.fillStyle = '#df8b2b';
+    c.fillRect(26, 0, 1.1, 100);
+  }
   const map = new THREE.CanvasTexture(paper);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

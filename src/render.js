@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { bindWorkerPaint, loadWorkerPaint } from './characters/worker/paint.js';
+import { bindStaffPaint } from './characters/staff-paint.js';
 import { Humanoid3D } from './character/humanoid3d.js';
 import { RigOverlay3D } from './character/rig-overlay.js';
 import { STAGE_DEPTH } from './character/rig.js';
-import { drawCrate, drawDummy } from './props.js';
-import { project, elevation, px, pitch, modelScale, ledges, bag, start, cooldown } from './game.js';
-import { street } from './street.js';
+import { drawDummy } from './props.js';
+import { project, px, pitch, modelScale, bag, start, cooldown } from './game.js';
+import { rooftop, roofSize } from './rooftop.js';
 import { castShadow, marker, footContact, brushTrail, burst, paperwork, ellipse, dizzyStars } from './effects.js';
 
 function sprite(scene, width, height, baseline, density = 2, anchor = 0.5) {
@@ -42,14 +43,14 @@ function sprite(scene, width, height, baseline, density = 2, anchor = 0.5) {
   };
 }
 
-// The horizontal limit keeps the camera inside the painted alley on wide displays.
+// The horizontal limit keeps the camera inside the painted rooftop on wide displays.
 export function desktopZoom(w, h, closeUp) {
   if (closeUp) return 1.72 * Math.max(w / 1500, h / 884, Math.min(h / 624, w / 975));
   return Math.max(w / 1596, h / 824);
 }
 
 function cameraTrack(camera) {
-  const center = { x: 826, y: 448 };
+  const center = { x: roofSize.x / 2, y: 420 };
   const clamp = THREE.MathUtils.clamp;
   let zoom = 1;
   let last = 0;
@@ -67,15 +68,19 @@ function cameraTrack(camera) {
     const sizeX = w * 0.5 / zoom;
     const sizeY = h * 0.5 / zoom;
     const ground = project({ ...game.pos, y: 0 });
-    const x = clamp(closeUp ? player.x + 32 * game.dir : 826 + (player.x - start.x) * 0.77, sizeX + 22, 1650 - sizeX);
-    const y = clamp(closeUp ? player.y - 67 : 448 + (ground.y - start.y) * 0.89 - (ground.y - player.y) * 0.48, sizeY + 4, 1036 - sizeY);
-    center.x += (x - center.x) * follow;
-    center.y += (y - center.y) * follow;
+    const x = closeUp ? player.x + 32 * game.dir : roofSize.x / 2 + (player.x - start.x) * .77;
+    const y = closeUp ? player.y - 67
+      : start.y - sizeY * .27 + (ground.y - start.y) * .89 - (ground.y - player.y) * .48;
+    // Clamp after easing too, including the transition out of close-up.
+    const margin = 9;
+    center.x = clamp(center.x + (x - center.x) * follow, sizeX + margin, roofSize.x - sizeX - margin);
+    center.y = clamp(center.y + (y - center.y) * follow, sizeY + margin, roofSize.y - sizeY - margin);
     const shake = Math.pow(Math.max(0, (game.hit - 0.72) / 0.28), 2) * game.power * 4.3;
     camera.position.set(center.x + shake * Math.cos(game.time * 130), -center.y + shake * Math.sin(game.time * 114), 10);
     Object.assign(camera, { left: -sizeX, right: sizeX, top: sizeY, bottom: -sizeY });
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    return center;
   };
 }
 
@@ -83,15 +88,14 @@ export async function createView(host) {
   const scene = new THREE.Scene();
   const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true });
   renderer.setClearColor('#02090d', 1);
-  renderer.domElement.setAttribute('aria-label', 'Office worker in a rainy alley with a punching bag and climbable crates');
   host.append(renderer.domElement);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const track = cameraTrack(camera);
-  const [background, workerPaint] = await Promise.all([street(scene), loadWorkerPaint()]);
+  const [background, workerPaint] = await Promise.all([rooftop(scene), loadWorkerPaint()]);
   let resized = true;
   new ResizeObserver(() => { resized = true; }).observe(host);
 
-  // Keep the alley azimuth but lower the character camera to show the face
+  // Keep the roof azimuth but lower the character camera to show the face
   // and separate the limbs in a stride, as in the worker study.
   // Pixel offset from the player's origin in the character camera.
   function characterOffset({ x, y, z }, yaw, floor = false) {
@@ -137,7 +141,7 @@ export async function createView(host) {
   workerMesh.center.set(0.5, 1 - charBaselinePx / charHeightPx);
   scene.add(workerMesh);
 
-  // GPU wet-pavement reflection sampling the live 3D character texture directly.
+  // GPU wet-tile reflection sampling the live 3D character texture directly.
   const reflectionUniforms = {
     uTex: { value: charRT.texture },
     uTime: { value: 0 },
@@ -189,21 +193,6 @@ export async function createView(host) {
   const streak = sprite(scene, 416, 324, 244);
   const impact = sprite(scene, 530, 427, 232, 1.5);
   const blast = sprite(scene, 712, 464, 317, 1.25, 0.25);
-  const focus = sprite(scene, 58, 44, 42);
-  focus.draw(c => {
-    c.shadowBlur = 8;
-    c.shadowColor = 'black';
-    c.fillStyle = '#ffdf83';
-    c.fill(new Path2D('M-15 -26 L0 -13 L15 -26 L15 -18 L0 -5 L-15 -18Z'));
-  });
-  const crates = ledges.map(o => {
-    const p = project(o);
-    const layer = sprite(scene, 286, 276, 185);
-    layer.draw(c => drawCrate(c, { w: o.w * px, d: o.d * px, h: o.h * px * elevation, time: 0 }));
-    layer.place(p, p.y);
-    return layer;
-  });
-
   let lastHit = -1;
   let lastTime = -1;
   let lastCharge = -1;
@@ -211,11 +200,38 @@ export async function createView(host) {
 
   function ensureCharacter(character) {
     if (humanoid && currentCharId === character.id) return;
-    if (humanoid) charScene.remove(humanoid.root);
+    if (humanoid) {
+      charScene.remove(humanoid.root);
+      // Outlines share geometry with their fill. Only the developer atlas
+      // belongs to the view and needs to survive character changes.
+      const resources = new Set([humanoid.rig.skeleton]);
+      humanoid.root.traverse(part => {
+        if (!part.isMesh) return;
+        resources.add(part.geometry);
+        resources.add(part.material);
+        for (const { value } of Object.values(part.material.uniforms ?? {})) {
+          if (value?.isTexture && value !== workerPaint) resources.add(value);
+        }
+      });
+      for (const resource of resources) resource.dispose();
+    }
     humanoid = new Humanoid3D(character.profile);
     if (character.id === 'worker') bindWorkerPaint(humanoid, character.profile, workerPaint);
+    else if (character.portrait) {
+      // Keep procedural cloth visible while the selected sheet decodes.
+      const model = humanoid;
+      new THREE.TextureLoader().load(character.portrait.sheet, texture => {
+        if (model !== humanoid) return texture.dispose();
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 4;
+        bindStaffPaint(model, character.id, texture);
+        lastTime = -1;
+      });
+    }
     charScene.add(humanoid.root);
     currentCharId = character.id;
+    lastTime = lastHit = lastCharge = -1;
+    renderer.domElement.setAttribute('aria-label', character.name + ' training on a rooftop with a punching bag');
   }
 
   function render(game, options = {}) {
@@ -224,8 +240,6 @@ export async function createView(host) {
 
     const p = project(game.pos);
     const groundPos = project({ ...game.pos, y: 0 });
-    const support = game.platform;
-    const feet = project({ ...game.pos, y: support?.h || 0 });
     const charge = game.move?.ultimate ? Math.max(0, Math.sin(game.t * Math.PI * 1.83)) : 0;
 
     if (resized || renderer.domElement.clientWidth !== host.clientWidth ||
@@ -235,13 +249,13 @@ export async function createView(host) {
       resized = false;
     }
 
-    track(host.clientWidth, host.clientHeight, game, p, charge, closeUp);
-    background(game, charge);
-    const order = support ? project(support).y + 1 : groundPos.y;
+    const center = track(host.clientWidth, host.clientHeight, game, p, charge, closeUp);
+    background(game, charge, center);
+    const order = groundPos.y;
     const priority = game.move?.power ? Math.max(order, targetPos.y + 1) : order;
-    const under = Math.max(0, feet.y - p.y);
+    const under = Math.max(0, groundPos.y - p.y);
 
-    shadow.place(feet, order + 0.05);
+    shadow.place(groundPos, order + 0.05);
     shadow.draw(c => {
       const alpha = Math.max(0.28, 1 - under / 140);
       c.save();
@@ -256,7 +270,7 @@ export async function createView(host) {
       const onFloor = point => characterOffset(point, game.displayYaw, true);
       castShadow(c, game.skeleton.joints, onFloor, actorPixels, alpha);
       c.save();
-      marker(c, game, effectScale * (support ? .78 : 1), showRig);
+      marker(c, game, effectScale, showRig);
       c.restore();
       if (game.grounded && !game.ragdoll) {
         for (const side of ['left', 'right']) {
@@ -265,7 +279,7 @@ export async function createView(host) {
           const phase = (game.stride / (2 * Math.PI) + (side === 'left' ? 0 : 0.5)) % 1;
           const height = game.character.profile.dimensions.ankleHeight;
           const clearance = Math.min(ankle.y - height, toe.y - height * 0.6);
-          footContact(c, onFloor(ankle), onFloor(toe), clearance, game.mode === 'run' && !support ? phase : 1, effectScale);
+          footContact(c, onFloor(ankle), onFloor(toe), clearance, game.mode === 'run' ? phase : 1, effectScale);
         }
       }
     });
@@ -283,12 +297,6 @@ export async function createView(host) {
       lastHit = game.hit;
     }
 
-    crates.forEach((layer, i) => {
-      const base = project(ledges[i]);
-      const overlap = base.y - groundPos.y;
-      const near = Math.abs(base.x - p.x) < 119 && overlap > 0 && overlap < 154;
-      layer.mesh.material.opacity = near && ledges[i] !== support && game.pos.y < ledges[i].h - 0.18 ? 0.55 : 1;
-    });
     target.mesh.material.opacity = Math.abs(p.x - targetPos.x) < 55 && groundPos.y < targetPos.y ? 0.55 : 1;
 
     workerMesh.position.set(p.x, -p.y, 0);
@@ -321,7 +329,7 @@ export async function createView(host) {
       lastRigVisible = showRig;
     }
 
-    reflectionMesh.visible = !support && under < 90;
+    reflectionMesh.visible = under < 90;
     if (reflectionMesh.visible) {
       reflectionMesh.position.set(groundPos.x, -groundPos.y - (charHeightPx * 0.31) - under * 0.3, 0);
       reflectionMesh.renderOrder = groundPos.y - 0.1;
@@ -329,7 +337,7 @@ export async function createView(host) {
       reflectionUniforms.uAlpha.value = 0.24 * (1 - under / 90);
     }
 
-    const labelHeight = (game.mode === 'slide' ? 1.06 : 1.70) * actorPixels;
+    const labelHeight = 1.70 * actorPixels;
     nameplate.place({ x: p.x, y: p.y - labelHeight }, 2010);
     nameplate.mesh.visible = (!closeUp || game.recharge > 0) && !game.move?.power && !game.ragdoll && game.grounded && game.mode !== 'slip';
     stars.mesh.visible = game.mode === 'slip' && game.t > .49 && game.t < .76;
@@ -362,13 +370,8 @@ export async function createView(host) {
       lastCharge = ready;
     }
 
-    focus.mesh.visible = !!game.highlighter && game.hintTime > 0;
-    if (focus.mesh.visible) {
-      const pos = project({ ...game.highlighter, y: game.highlighter.h });
-      focus.place({ ...pos, y: pos.y + 4 * Math.sin(game.time * 6) }, 1990);
-    }
     // Reproject recorded origins too, so an approaching fist leaves its
-    // trail in the alley even if the player turns during the wind-up.
+    // trail on the terrace even if the player turns during the wind-up.
     function contactPixel({ origin, yaw, point }) {
       const base = project(origin);
       const offset = characterOffset(point, yaw);

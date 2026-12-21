@@ -5,6 +5,8 @@ import { mkdir } from 'node:fs/promises';
 import './motion.mjs';
 import './gait.mjs';
 import './techniques.mjs';
+import './roster.mjs';
+import { roster } from '../src/characters/index.js';
 
 const server = await createServer({ server:{ host:'127.0.0.1', port:0 }, logLevel:'error' });
 await server.listen();
@@ -47,7 +49,46 @@ try {
   await advance(100);
   const initial = await state();
   assert.ok(initial.grounded);
-  await capture('alley');
+  await capture('rooftop');
+  for (const reducedMotion of ['reduce', 'no-preference']) {
+    await page.emulateMedia({ reducedMotion });
+    await page.evaluate(async () => {
+      const { checkRooftop } = await import('/tests/rooftop.mjs');
+      await checkRooftop();
+    });
+  }
+
+  assert.equal(initial.character, 'worker');
+  await page.click('#open-roster');
+  assert.equal((await state()).paused, true);
+  assert.deepEqual(await page.locator('#teams section').evaluateAll(sections =>
+    sections.map(s => s.querySelectorAll('button').length)), [6, 6]);
+  assert.deepEqual(await page.locator('#teams strong').allTextContents(), roster.map(f => f.name));
+  await press('ArrowRight');
+  await press('Enter');
+  assert.equal((await state()).character, 'intern');
+  await reset();
+  assert.equal((await state()).character, 'intern');
+  await press('`');
+  await press('Escape');
+  assert.equal((await state()).paused, false);
+  await press('[');
+  for (const fighter of roster.slice(1)) {
+    await press(']');
+    const fresh = await state();
+    assert.equal(fresh.character, fighter.id);
+    assert.equal(fresh.hits, 0);
+    assert.equal(fresh.action, '');
+    await press('j');
+    await advance(250);
+    assert.equal((await state()).hits, 1, fighter.name + ' lands a punch');
+  }
+  await press('b');
+  await advance(100);
+  await press('`');
+  await page.click('[data-fighter="worker"]');
+  assert.equal((await state()).ragdoll, false);
+  assert.equal((await state()).character, 'worker');
 
   await press('t');
   assert.equal(await page.locator('#move-list').isVisible(), true);
@@ -77,29 +118,15 @@ try {
   assert.equal((await state()).hits, 1);
   await reset();
 
-  await trigger('jump');
-  await advance(400);
-  assert.ok((await state()).position.y>1 && !(await state()).grounded);
-  await capture('jump');
-  await advance(650);
-  assert.ok((await state()).grounded);
-  await press('q');
-  await advance(40);
-  assert.ok((await state()).hint.includes('Climb'));
-  await trigger('vault');
-  await advance(1000);
-  const first = await state();
-  assert.ok(first.grounded && first.position.y>.7, 'climb first ledge');
-  await press('e');
-  await advance(1000);
-  const top = await state();
-  assert.ok(top.grounded && top.position.y>1.55, 'climb upper ledge');
-  await capture('upper-ledge');
-  for (const expected of [first.position.y,0]) {
-    await trigger('drop');
-    await advance(870);
-    const landed = await state();
-    assert.ok(landed.grounded && Math.abs(landed.position.y-expected)<.02,'drop lands on next surface');
+  assert.deepEqual(await page.locator('.dock .actions button').evaluateAll(buttons =>
+    buttons.map(b => b.dataset.action)), ['punch', 'kick', 'special', 'stamp']);
+  assert.equal(await page.locator('#parkour').count(), 0);
+  for (const key of ['Space', 'e', 'q', 'c']) {
+    await press(key);
+    await advance(100);
+    const idle = await state();
+    assert.equal(idle.mode, 'idle', key + ' has no training action');
+    assert.equal(idle.hint, '');
   }
 
   await reset();
@@ -190,11 +217,6 @@ try {
   assert.equal((await state()).hits, 2);
   await reset();
   assert.equal((await state()).hits,0);
-  await trigger('slide');
-  await advance(293);
-  assert.ok((await state()).screen.x>initial.screen.x+40);
-  await capture('slide');
-  await reset();
   await page.keyboard.down('Shift');
   await hold('a', 234);
   assert.equal((await state()).mode, 'run');
@@ -209,18 +231,18 @@ try {
   await page.keyboard.up('Shift');
   assert.ok((await state()).screen.y-initial.screen.y>walk*1.4,'run is faster');
   await hold('s',3000);
-  assert.ok((await state()).screen.y<820,'curb stops movement');
+  assert.ok((await state()).screen.y<820,'roof perimeter stops movement');
   await capture('edge');
-  await reset();
-  await hold('s',550);
-  await hold('d',1360);
-  await press('e');
-  await advance(1100);
-  assert.ok((await state()).position.y>1,'right ledge is reachable');
-  await capture('right-ledge');
-  await press('q');
-  await advance(900);
-  assert.ok((await state()).position.y<.02,'right ledge can be left');
+  // Cross the former obstacle positions left and right on the same tile row.
+  for (const [key, duration] of [['a', 1500], ['d', 2400]]) {
+    await reset();
+    await hold('s', 450);
+    await hold(key, duration);
+    const end = await state();
+    assert.ok(end.grounded && end.position.y < .02, 'level rooftop');
+    assert.ok(Math.abs(end.screen.y - 603) < 5, 'straight movement across the terrace');
+    assert.ok(key === 'a' ? end.screen.x < 420 : end.screen.x > 1320, 'unobstructed path');
+  }
 
   await page.click('#reset');
   // Rig inspector toggle, live skeleton overlay, and ragdoll impact/recovery cycle.
@@ -265,9 +287,10 @@ try {
   await page.click('#reset');
   await page.click('#speed');
   await page.click('#sound');
-  await press('Space');
+  await press('i');
   await advance(400);
-  assert.ok((await state()).t<.3,'half speed');
+  const slowed = await state();
+  assert.ok(slowed.mode === 'flyingKick' && Math.abs(slowed.t - .2) < .01, 'half speed');
   assert.ok((await state()).sound);
   await page.click('#pause');
   const before = await state();
@@ -283,6 +306,18 @@ try {
   await reset();
   await page.setViewportSize({width:1280,height:720});
   await advance(100);
+  await press('`');
+  assert.ok(await page.evaluate(() => {
+    const dialog = document.querySelector('#roster');
+    return dialog.open && dialog.scrollWidth <= dialog.clientWidth &&
+      [...dialog.querySelectorAll('#teams button')].every(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.top > 0 && rect.bottom <= innerHeight && button.scrollWidth <= button.clientWidth;
+      });
+  }), 'all fighters fit on a laptop');
+  await press('Escape');
+  assert.equal((await state()).paused, false, 'Escape returns to training');
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
   await capture('laptop');
   // Catch a cleared WebGL buffer on resize even when the DOM HUD still works.
   const variation = await page.evaluate(() => {
@@ -294,39 +329,45 @@ try {
     return Math.max(...red) - Math.min(...red);
   });
   assert.ok(variation>100, 'gameplay layer repainted after resize');
-  await press('Space');
+  await press('i');
   await advance(350);
-  assert.ok((await state()).position.y>1,'space jumps after closing the menu');
+  const attack = await state();
+  assert.ok(attack.mode === 'flyingKick' && !attack.grounded, 'aerial attack after closing the menu');
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.actions button')].every(b=>{
     const r=b.getBoundingClientRect();
     return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
   })));
   await page.evaluate(async () => {
-    const { checkSkinning } = await import('/tests/skinning.mjs');
+    const { checkSkinning, checkWardrobe } = await import('/tests/skinning.mjs');
     await checkSkinning();
+    await checkWardrobe();
     // Run the whole move list through Rapier with no render-time dependency.
     const { Game, moves } = await import('/src/game.js');
-    const simulation = new Game(() => {});
-    try {
-      for (const [name, move] of Object.entries(moves)) {
-        if (!move.group) continue;
-        simulation.reset();
-        simulation.trigger(name);
-        let airborneHit = false;
-        for (let step = 0; step < 160 && simulation.move; step++) {
-          simulation.step();
-          if (simulation.hits && !simulation.grounded && simulation.pos.y > .25) airborneHit = true;
+    const { roster } = await import('/src/characters/index.js');
+    for (const fighter of roster) {
+      const simulation = new Game(() => {}, fighter);
+      try {
+        for (const [name, move] of Object.entries(moves)) {
+          if (!move.group) continue;
+          const label = fighter.name + ' ' + name;
+          simulation.reset();
+          simulation.trigger(name);
+          let airborneHit = false;
+          for (let step = 0; step < 160 && simulation.move; step++) {
+            simulation.step();
+            if (simulation.hits && !simulation.grounded && simulation.pos.y > .25) airborneHit = true;
+          }
+          if (simulation.hits !== Number(!!move.contact)) throw Error(label + ' contact count');
+          if (move.flight && move.contact && !airborneHit) throw Error(label + ' missed airborne contact');
+          if (!simulation.grounded || simulation.mode !== 'idle') throw Error(label + ' did not recover');
         }
-        if (simulation.hits !== Number(!!move.contact)) throw Error(name + ' contact count');
-        if (move.flight && move.contact && !airborneHit) throw Error(name + ' missed airborne contact');
-        if (!simulation.grounded || simulation.mode !== 'idle') throw Error(name + ' did not recover');
+      } finally {
+        simulation.world.free();
       }
-    } finally {
-      simulation.world.free();
     }
   });
   assert.deepEqual(errors,[]);
-  console.log('Passed skinning, gait, move list, airborne contact and recovery, desktop play, parkour, combat, combos, close-up, misses, ragdoll, controls and pause.');
+  console.log('Passed rooftop, roster, wardrobe, skinning, gait, move list, airborne contact and recovery, desktop play, open terrace, combat, combos, close-up, misses, ragdoll, controls and pause.');
 } finally {
   await browser?.close();
   await server.close();

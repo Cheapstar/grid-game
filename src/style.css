@@ -147,10 +147,10 @@ h1 span::before,h1 span::after {
   position:absolute;
   left:50%;
   bottom:clamp(16px,4.25vh,66px);
-  width:min(92vw,calc(88 * var(--unit)));
+  width:min(92vw,calc(56 * var(--unit)));
   transform:translateX(-50%);
   display:grid;
-  grid-template-columns:1.86fr 4fr 2fr 2.17fr;
+  grid-template-columns:1.86fr 2fr 2.17fr;
   gap:calc(1.65 * var(--unit));
 }
 .group h2 {
@@ -345,4 +345,80 @@ details img { display:block; width:100%; margin-top:18px; }
   .location {display:none}
   .dock { width:94vw; }
   .tools { gap:4px; }
+}
+
+/* Character selection uses the supplied portrait sheets at their native aspect. */
+#open-roster {
+  display:flex;
+  align-items:center;
+  text-align:left;
+  padding:0 12px 0 0;
+  gap:10px;
+  margin-left:clamp(13px,2.4vw,48px);
+  border:1px solid #9edee955;
+  border-radius:5px;
+  background:#07161ada;
+  overflow:hidden;
+}
+#open-roster:hover { border-color:var(--ice); }
+.portrait { display:block; aspect-ratio:1; background-color:#12343b; background-repeat:no-repeat; }
+#open-roster .portrait { width:clamp(38px,3.65vw,58px); }
+.roster-info { display:grid; gap:3px; }
+.roster-info small,#roster small,#teams h3 {
+  color:var(--ice);
+  font:700 clamp(10px,.7vw,13px)/1.1 Barlow,sans-serif;
+  text-transform:uppercase;
+  letter-spacing:.15em;
+}
+.roster-info strong,#teams strong {
+  font:italic 800 clamp(15px,1.24vw,24px)/1 var(--title);
+  text-transform:uppercase;
+}
+#roster {
+  color:var(--cream);
+  width:min(1040px,93vw,141vh);
+  max-height:94vh;
+  padding:0;
+  background:linear-gradient(135deg,#112a31,#081419 60%);
+  border:1px solid #81ced350;
+  box-shadow:0 24px 100px #000a;
+  border-radius:8px;
+}
+#roster .menu-body { padding:clamp(18px,3vh,34px); }
+#roster .pause-head h2 { margin-top:4px; font-size:clamp(28px,4.6vh,52px); }
+#close-roster { background:#23393e; border:1px solid #9cd5da55; padding:9px 16px; border-radius:4px; }
+#close-roster:hover { background:#365258; }
+#teams section { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(6px,.7vw,12px); }
+#teams h3 {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:clamp(12px,2.5vh,26px) 0 0;
+}
+#teams h3::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,currentColor,transparent); opacity:.4; }
+#teams section+section h3 { color:#ffab6e; }
+#teams button {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  padding:0;
+  background:#12262b;
+  border:1px solid #61879077;
+  border-radius:4px;
+  transition:transform .14s ease;
+}
+#teams .portrait { width:100%; border-radius:3px 3px 0 0; }
+#teams strong { width:100%; padding:.48em .2em; font-size:clamp(13px,min(1.27vw,1.96vh),19px); margin:auto; }
+#teams button[aria-pressed=true] { background:#ce381d; border-color:var(--hot); box-shadow:0 0 0 1px var(--hot); }
+#teams button[aria-pressed=true]::after {
+  content:'P1'; position:absolute; top:5px; left:5px; padding:3px 6px;
+  background:var(--hot); color:#110f0e; font:italic 800 15px var(--title);
+}
+#teams button:hover { transform:translateY(-3px); border-color:var(--ice); }
+#roster footer { margin-top:2.5vh; display:flex; justify-content:space-between; font-size:14px; color:#becfd0; }
+#roster footer kbd { font-size:13px; }
+@media(max-width:1080px) {
+  #open-roster { padding-right:0; }
+  .roster-info { display:none; }
 }

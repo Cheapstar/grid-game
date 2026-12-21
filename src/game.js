@@ -5,9 +5,9 @@ import { defaultCharacter } from './characters/index.js';
 
 export const dt = 1 / 60;
 export const px = 80;
-// Shared by the body, foot planting and strike contact in the alley.
+// Shared by the body, foot planting and strike contact on the rooftop.
 export const modelScale = .84;
-// The alley and the silhouette use different orthographic elevations.
+// The roof and the silhouette use different orthographic elevations.
 export const pitch = 23 * Math.PI / 180;
 const depthScale = (2 / 3) / Math.sin(pitch);
 const bagRadius = 0.33;
@@ -32,26 +32,24 @@ export function ground(x, y) {
 }
 
 export const bag = ground(903, 525);
-export const ledges = [
-  { ...ground(592, 622), w: 1.42, d: 1.42, h: 0.83 },
-  { ...ground(507, 565), w: 1.42, d: 1.42, h: 1.66 },
-  { ...ground(1216, 598), w: 1.58, d: 1.48, h: 1.05 },
-];
-const boundary = [
-  [246, 406], [388, 289], [547, 393], [606, 365], [541, 292],
-  [605, 227], [1083, 493], [1110, 545], [1184, 545],
-  [1375, 406], [1440, 476], [1158, 799], [1053, 787],
-  [963, 747], [775, 814], [598, 788], [354, 555],
+// Floor contacts in RooftopArena.png (1660 x 948). Follow the office
+// windows, desk chairs, planter and lounge, then the diagonal glass rail.
+export const boundary = [
+  [218, 434], [709, 332], [713, 294], [770, 301],
+  [774, 389], [965, 416], [1045, 397], [1050, 346],
+  [1122, 353], [1126, 369], [1234, 385], [1243, 414],
+  [1335, 425], [1342, 446], [1454, 455], [1599, 431],
+  [1601, 394], [1630, 399], [1630, 513],
+  [1226, 783], [429, 783], [304, 744], [209, 672],
+  [251, 604], [268, 531],
 ].map(([x, y]) => ground(x, y));
 
 export const moves = defaultCharacter.moves;
 export const cooldown = defaultCharacter.profile.movement.cooldown;
-export const footprint = (p, o, padding = 0) =>
-  Math.abs(p.x - o.x) < o.w / 2 + padding && Math.abs(p.z - o.z) < o.d / 2 + padding;
 
 const WORLD_GROUPS = interactionGroups(COLLISION_GROUPS.WORLD, 0xffff);
 
-function createStreet(world) {
+function createRooftop(world) {
   const box = (x, z, w, d, h, top) => world.createCollider(
     RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
       .setTranslation(x, top - h / 2, z)
@@ -59,7 +57,6 @@ function createStreet(world) {
       .setSolverGroups(WORLD_GROUPS),
   );
   box(0, 0, 30, 30, 1, 0);
-  ledges.forEach(o => box(o.x, o.z, o.w, o.d, o.h, o.h));
   world.createCollider(
     RAPIER.ColliderDesc.cylinder(bagHeight / 2, bagRadius)
       .setTranslation(bag.x, bagHeight / 2, bag.z)
@@ -75,30 +72,6 @@ function createStreet(world) {
 }
 
 const arena = {
-  px,
-  project,
-  findPlatform(pos) {
-    return ledges.find(o => footprint(pos, o, 0.18) && pos.y > o.h - 0.1);
-  },
-  findNextLedge(pos, currentPlatform, maxReach) {
-    return ledges
-      .filter(o => o.h > pos.y + 0.2 && o.h < pos.y + 1.25)
-      .filter(o => !currentPlatform || distance(pos, o) < maxReach)
-      .sort((a, b) => distance(a, pos) - distance(b, pos))[0];
-  },
-  findDescent(current) {
-    if (!current) return null;
-    const lower = ledges.find(o => o.h < current.h && distance(o, current) < 2);
-    if (lower) return lower;
-    return [[1, 0], [-1, 0], [0, 1], [0, -1]]
-      .map(([x, z]) => ({
-        x: current.x + x * (current.w / 2 + 0.65),
-        z: current.z + z * (current.d / 2 + 0.65),
-        h: 0,
-      }))
-      .filter(p => !ledges.some(o => footprint(p, o, 0.34)) && distance(p, bag) > 0.8)
-      .sort((a, b) => distance(a, { x: 0, z: 0 }) - distance(b, { x: 0, z: 0 }))[0];
-  },
   strideDistance({ x, z }) {
     // Convert ground travel to model metres to keep a planted shoe stationary.
     const across = (x - z) * root;
@@ -144,7 +117,7 @@ export class Game {
     this.character = character;
     this.world = new RAPIER.World({ x: 0, y: -gravity, z: 0 });
     this.world.timestep = dt;
-    createStreet(this.world);
+    createRooftop(this.world);
     this.player = new CharacterController(this.world, character, arena, effect);
   }
 
@@ -177,9 +150,6 @@ export class Game {
   get landing() { return this.player.landing; }
   get hint() { return this.player.hint; }
   get hintTime() { return this.player.hintTime; }
-  get highlighter() { return this.player.highlighter; }
-  get platform() { return this.player.platform; }
-  get nextLedge() { return this.player.nextLedge; }
   get skeleton() { return this.player.skeleton; }
   get ragdoll() { return this.player.ragdoll; }
   get recovering() { return this.player.recovering; }
@@ -189,8 +159,8 @@ export class Game {
     this.player.reset();
   }
 
-  inform(text, ledge = null) {
-    this.player.inform(text, ledge);
+  inform(text) {
+    this.player.inform(text);
   }
 
   trigger(name) {

@@ -38,17 +38,22 @@ const sprint = {
   ],
 };
 
+// Walk from left heel strike through weight acceptance, passing, rise and
+// double support. Height and lean repeat per step. The arms take a full
+// stride to return and briefly hang at the back of the swing.
 const stroll = {
-  underHip: 0.22,
-  toeRoll: 0.40,
-  release: 0.55,
-  launchPitch: 22,
-  heelPitch: -12,
-  hipHeight: [0.856, 0.842, 0.85, 0.87, 0.889, 0.898, 0.891, 0.884, 0.878, 0.868],
-  forwardLean: [9, 12, 11, 8, 8],
+  underHip: .224,
+  toeRoll: .37,
+  release: .57,
+  launchPitch: 34,
+  heelPitch: -15,
+  hipHeight: [.895, .883, .894, .916, .93, .935, .928, .917, .904, .895],
+  forwardLean: [0, 1.5, 2.1, 1.1, 0, -.65, -1.1, -1.05, -.55, -.32],
+  arm: [.97, 1, .91, .72, .46, .13, -.25, -.6, -.87, -.985,
+    -.96, -.89, -.76, -.58, -.35, -.09, .23, .52, .75, .89],
   swing: [
-    [-0.433, 0.222, 35], [-0.352, 0.25, 40], [-0.24, 0.245, 32], [-0.113, 0.218, 21],
-    [0.05, 0.181, 12], [0.207, 0.159, 1], [0.32, 0.14, -10], [0.37, 0.12, -15],
+    [-.435, .237, 45], [-.378, .246, 47], [-.278, .222, 38], [-.135, .18, 24],
+    [.035, .138, 11], [.204, .112, -2], [.326, .116, -12], [.38, .11, -18],
   ],
 };
 
@@ -79,52 +84,114 @@ function footPath(gait, phase, distance, d, scale, yaw) {
     return [0, ankleHeight + (y - ankleHeightAtRest) * scale, z * scale, pitch];
   }
   const a = key(k - 1), b = key(k), c = key(k + 1), e = key(k + 2);
+  // Match support velocity at both ends of the walk's swing. A free
+  // spline tangent here makes the heel skate forward on its last frame.
+  if (gait === stroll && (k === 0 || k === n)) {
+    const h = .0001;
+    const edge = support(k === 0 ? release - h : h);
+    for (let j = 0; j < 4; j++) {
+      if (k === 0) a[j] = c[j] - 2 * step * (b[j] - edge[j]) / h;
+      else e[j] = b[j] + 2 * step * (edge[j] - c[j]) / h;
+    }
+  }
   return b.map((v, axis) => cubic(a[axis], v, c[axis], e[axis], u - k));
 }
 
-function gaitPose(gait, { stride = 0, speed = 0, turnBank = 0 }, profile) {
+function legPose(pose, side, gait, t, profile) {
   const d = profile.dimensions, mv = profile.movement;
   const running = gait === sprint;
-  const phase = ((stride / tau) % 1 + 1) % 1;
-  const distance = tau / (running ? mv.runStrideScale : mv.walkStrideScale);
+  const sign = side === 'left' ? 1 : -1;
   const scale = (d.thighLength + d.shinLength) / legLength;
-  const bank = turnBank * 13;
-  const lean = cycle(gait.forwardLean, phase * 2) + (running ? 5 * (1 - clamp(speed / mv.runSpeed)) : 0);
-  // Lead the leg with the opposite arm and counter-rotate the rib cage.
-  const swing = Math.cos((phase + (running ? 0.11 : 0.025)) * tau);
-  const hipPitch = running ? 8 : 3;
-  const twist = running ? 17 : 7;
+  const distance = tau / (running ? mv.runStrideScale : mv.walkStrideScale);
+  const yaw = sign * (running ? 2 : 5);
+  const [x, height, z, pitch] = footPath(gait, t, distance, d, scale, yaw);
+  const y = Math.max(d.ankleHeight, height);
+  // Track a little inside the hip. The swinging foot arcs around the
+  // supporting ankle and returns to its line before accepting weight.
+  const swing = clamp((t - gait.release) / (1 - gait.release));
+  const track = running ? d.hipOffsetX : d.hipOffsetX * .75 + .022 * Math.sin(Math.PI * swing) ** 2;
+  pose[side + 'FootTarget'] = [sign * track + x, y, z];
+  pose[side + 'FootRot'] = [pitch, yaw, 0];
+  pose[side + 'KneePole'] = [sign * (running ? .025 : .057), z - pose.pelvisPos[2], pose.pelvisPos[1] - y];
+}
+
+function pelvisHeight(gait, phase, d) {
+  const scale = (d.thighLength + d.shinLength) / legLength;
+  return d.ankleHeight + scale * (cycle(gait.hipHeight, phase * 2) - ankleHeightAtRest);
+}
+
+const phaseOf = stride => ((stride / tau) % 1 + 1) % 1;
+
+export function walk({ stride = 0, turnBank = 0, drive = 0, time = 0 }, profile) {
+  const d = profile.dimensions, mv = profile.movement;
+  const phase = phaseOf(stride);
+  const angle = phase * tau;
+  const shift = Math.sin(angle - .13);
+  const pelvisYaw = -10 * Math.cos(angle + .21);
+  const pelvisRoll = 3.6 * Math.sin(angle + .28) - 3 * turnBank;
+  const shoulderYaw = 8.4 * Math.cos(angle - .15) + 5 * turnBank;
+  const shoulderRoll = -2.7 * Math.sin(angle - .08) - 8 * turnBank;
+  const breath = Math.sin(3.1 * time);
+  const lean = mv.walkLean + cycle(stroll.forwardLean, phase * 2) + 4.5 * drive + .55 * breath;
+  const pitch = 3 + 1.2 * Math.sin(2 * angle);
+  // The pelvis leads the turn of the ribs. Keep the eyes on the horizon
+  // as the head looks into a change of direction before the shoulders.
   const pose = {
-    pelvisPos: [0, d.ankleHeight + scale * (cycle(gait.hipHeight, phase * 2) - ankleHeightAtRest), 0],
-    pelvisRot: [hipPitch, -twist * swing, bank * 0.4 + 3 * swing],
-    spineRot: [lean - hipPitch, twist * 2.15 * swing, bank * 0.6 - 6 * swing],
-    headRot: [-lean - 3, -twist * 1.15 * swing, -bank * 0.8],
-    leftHandOpen: !running,
-    rightHandOpen: !running,
-    tiePitch: (running ? 17 : 3) * Math.sin(phase * 2 * tau - (running ? .62 : 0)),
-    tieRoll: -(running ? 32 : 10) * swing,
+    pelvisPos: [
+      shift * Math.min(.05, d.hipOffsetX * .47),
+      pelvisHeight(stroll, phase, d),
+      -.011 * Math.sin(2 * angle - .34),
+    ],
+    pelvisRot: [pitch, pelvisYaw, pelvisRoll],
+    spineRot: [lean - pitch, shoulderYaw - pelvisYaw, shoulderRoll - pelvisRoll],
+    headRot: [
+      mv.walkChin - lean + 1.4 * Math.sin(2 * angle - .72) + .5 * breath,
+      17 * turnBank - shoulderYaw + 1.6 * Math.sin(angle),
+      -.86 * shoulderRoll,
+    ],
+    leftHandOpen: true, rightHandOpen: true,
+    tiePitch: 4 * Math.sin(2 * angle - .9),
+    tieRoll: -12 * Math.cos(angle - .63) - 5 * turnBank,
   };
   for (const side of ['left', 'right']) {
     const sign = side === 'left' ? 1 : -1;
-    const t = (phase + (sign < 0 ? 0.5 : 0)) % 1;
-    const yaw = sign * (running ? 2 : 6);
-    const [x, height, z, pitch] = footPath(gait, t, distance, d, scale, yaw);
-    const y = Math.max(d.ankleHeight, height);
-    pose[side + 'FootTarget'] = [sign * d.hipOffsetX + x, y, z];
-    pose[side + 'FootRot'] = [pitch, yaw, 0];
-    // Sagittal pole follows the ankle back through the heel fold.
-    pose[side + 'KneePole'] = [sign * 0.025, z, pose.pelvisPos[1] - y];
-    const arm = sign * swing;
-    if (running) {
-      pose[side + 'UpperArmRot'] = [11 - lean + 76 * arm, sign * 11, sign * (17 + 7 * arm)];
-      pose[side + 'ElbowBend'] = 82 - 22 * arm + 7 * sign * Math.sin(phase * tau);
-    } else {
-      pose[side + 'UpperArmRot'] = [-lean + 29 * arm, sign * 5, sign * 12];
-      pose[side + 'ElbowBend'] = 36 - 13 * arm;
-    }
+    const t = (phase + (sign < 0 ? .5 : 0)) % 1;
+    legPose(pose, side, stroll, t, profile);
+    const arm = cycle(stroll.arm, t);
+    const trail = cycle(stroll.arm, t + .94);
+    // The elbow opens on the way back. The forearm and palm follow the
+    // shoulder through its reversal, with a slight offset between sides.
+    pose[side + 'UpperArmRot'] = [
+      -lean + 7 + mv.walkSwing * arm + sign * (1.3 + .7 * breath),
+      -sign * (6 - arm * 5),
+      sign * (9 + 2 * arm + 3 * Math.abs(turnBank)),
+    ];
+    pose[side + 'ElbowBend'] = mv.walkElbow - 9 * trail + 2 * sign;
+    pose[side + 'WristRot'] = [0, sign * (-12 + 10 * trail), -sign * (4 - 3 * arm)];
   }
   return pose;
 }
 
-export const run = (state, profile) => gaitPose(sprint, state, profile);
-export const walk = (state, profile) => gaitPose(stroll, state, profile);
+export function run({ stride = 0, speed = 0, turnBank = 0 }, profile) {
+  const phase = phaseOf(stride);
+  const bank = turnBank * 13;
+  const lean = cycle(sprint.forwardLean, phase * 2) + 5 * (1 - clamp(speed / profile.movement.runSpeed));
+  const swing = Math.cos((phase + .11) * tau);
+  const pose = {
+    pelvisPos: [0, pelvisHeight(sprint, phase, profile.dimensions), 0],
+    pelvisRot: [8, -17 * swing, bank * .4 + 3 * swing],
+    spineRot: [lean - 8, 17 * 2.15 * swing, bank * .6 - 6 * swing],
+    headRot: [-lean - 3, -17 * 1.15 * swing, -bank * .8],
+    leftHandOpen: false, rightHandOpen: false,
+    tiePitch: 17 * Math.sin(phase * 2 * tau - .62),
+    tieRoll: -32 * swing,
+  };
+  for (const side of ['left', 'right']) {
+    const sign = side === 'left' ? 1 : -1;
+    legPose(pose, side, sprint, (phase + (sign < 0 ? .5 : 0)) % 1, profile);
+    const arm = sign * swing;
+    pose[side + 'UpperArmRot'] = [11 - lean + 76 * arm, sign * 11, sign * (17 + 7 * arm)];
+    pose[side + 'ElbowBend'] = 82 - 22 * arm + 7 * sign * Math.sin(phase * tau);
+  }
+  return pose;
+}
