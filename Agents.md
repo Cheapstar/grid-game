@@ -2,15 +2,18 @@
 
 ## Project overview
 
-Versus — After Hours is a browser-based 3D training game staged in an illustrated
-2.5D rooftop arena. The playable worker is a 3D character with an anime-inspired drawn
-appearance: stepped cel lighting, dark ink outlines, textured cloth, and
-expression-specific face art. Animation and physics operate in 3D so the
-character can turn, run, attack and fall from any direction.
+Use [Plan.md](concept/Clock-Out-Plan-Art/Plan.md) as the authoritative roadmap
+and RIG_CHECKPOINT.md for evidence. Keep the 3D world and 60 Hz Rapier gameplay.
+The 29-bone character system below is the permanent offline authoring source
+and live development reference. Production uses eight-direction trimmed sprite
+atlases, pivots, sockets and gameplay contact data. Never import the baker,
+live meshes, skinning or pose solvers into production. The finalized sheets
+in concept/Clock-Out-Plan-Art/art govern visual revisions. Preserve registered
+textures, all staged changes, training access, role kits, doors and roof reveals.
 
 ## Character art
 
-The Clock Out roster uses the four 1536 × 1024 sheets in `concept/`.
+The Clock Out portrait selector uses the four 1536 × 1024 sheets in `concept/demo/`.
 `Employees01.png` and `Employees02.png` supply the first row. The management
 art labelled 03 is in `Management02.png`, and 04 is in `Management01.png`.
 Keep those filenames stable. The selector crops portraits from the originals.
@@ -24,7 +27,7 @@ row and keep paint samples inside the garment, clear of hands and accessories.
 The in-game selector lives in `src/roster-menu.js`. Switching fighters frees
 the previous world and mesh resources, while resetting keeps the fighter.
 
-Use [CharacterArt.png](concept/CharacterArt.png) for the worker. Match the
+Use [worker.png](concept/Clock-Out-Plan-Art/art/worker.png) for the worker and preserve [CharacterArt.png](concept/demo/CharacterArt.png) for texture registration. Match the
 large three-quarter figure for proportions, hair, glasses, both raised fists,
 the rolled sleeves, charcoal trousers and burgundy tie. The user prefers a
 smaller guard than the inset. Target roughly 101 pixels in the rooftop's
@@ -36,10 +39,9 @@ sky and warm office lighting. Keep the reflected colors
 in short strokes. Preserve flat color inside each cel. Adjust `modelScale`
 in `src/game.js` for fighter size relative to the terrace. This also affects
 contact distances and stride length. `desktopZoom` in `src/render.js` frames
-the rooftop. The live model uses a shared Three.js skeleton. Run
-`NO_CAPTURES=1 npm test` for checks without saving previews.
+the rooftop. The live model uses a shared Three.js skeleton. See validation below.
 
-The worker uses `concept/CharacterArt.png` as a runtime texture. Keep the
+The worker uses `concept/demo/CharacterArt.png` as an authoring texture. Keep the
 1671 × 941 source image with the project. In `src/characters/worker/paint.js`,
 each row pairs a span on the posed mesh with a span on the large painted
 figure. The near forearm uses vertical spans. Check these coordinates when
@@ -47,12 +49,17 @@ changing the guard, body proportions or source artwork. The shader blends
 into the local fabric, hair and skin materials on surfaces the drawing hides.
 The back of the worker has no separate painted reference.
 
-The renderer binds this layer once before placing the character in the
+The authoring renderer binds this layer once before placing the character in the
 scene. Keep shared normals and weights at the knee so both trouser surfaces
 sample the same paint there. `tests/skinning.mjs` checks the sample coordinates,
 blend weights, silhouette proportions and the moving seam.
 
 ## Source map
+
+- `tools/sprite-baker/` contains the standalone renderer, exporter, metadata and atlas packer.
+- `src/sprites/` contains the production page cache, actor renderer and compact collision data. After contact edits, `npm run contacts` updates gameplay points without drawing images.
+- `package.json` and `vite.config.js` select live development or production sprite modules. Keep the graph check enabled.
+- `src/character/live-actors.js` retains the development view. Use `npm run dev:sprites` for in-game sprite inspection. V shows sockets in that mode.
 
 - `src/character/hierarchy.js` defines the bones and parent order.
   `skeleton.js` converts control poses to parent-local transforms and binds the
@@ -72,14 +79,23 @@ blend weights, silhouette proportions and the moving seam.
 - `src/render.js`, `src/game.js`, and `src/effects.js`: scene composition,
   world integration, and combat effects.
 
-## Rooftop Arena
+## Rooftop Arena and Corner Office
 
-Keep the original 1660 × 948 `concept/RooftopArena.png`. The floor patch in
+Keep the original 1660 × 948 `concept/demo/RooftopArena.png`. The floor patch in
 `src/rooftop-floor.png` covers the two painted fighters and their reflections.
-Masks in `src/rooftop.frag` and Rapier perimeter vertices in `src/game.js`
+Masks in `src/rooftop.frag` and Rapier perimeter vertices in `src/arena.js`
 use source pixels with the origin at the top left. Keep the terrace anchored
 to the colliders and apply camera parallax only to the distant panorama.
 The open training floor has a single punching bag and a solid perimeter.
+Both doors connect to the same 3D floor. Keep human-driven room masks and collision active through fades. Each
+fighter owns a Rapier world stepped once per tick. Call `game.dispose()` on
+roster changes to release both. Keep the office camera pitch and wrist
+projection in sync when adjusting character scale or perspective.
+
+`src/game.js` owns room changes, interaction state, CPU actions and prop
+trajectories. `src/office-props.js` draws those states using simulation time.
+Use `contextual` for interaction moves and align `eventAt` with a key in the
+shared clip. A held item should track the right wrist until release.
 Aerial techniques handle their own takeoff and landing.
 `src/rooftop.js` passes the same simulation clock to the shader and
 `src/roof-papers.js`. Preserve pause, half speed and reduced-motion behavior.
@@ -87,9 +103,9 @@ Aerial techniques handle their own takeoff and landing.
 
 ## Extending the skeleton
 
-The visible rig has 29 bones at 25 distinct pivots. Each knee and elbow
+The offline and live authoring rig has 29 bones at 25 distinct pivots. Each knee and elbow
 has a second frame at its pivot to hold the cross section through deep
-bends. The physics layer still uses 13 rigid bodies. Keep those controls
+bends. Live ragdolls use 13 rigid bodies. Sprite knockdowns use one temporary body. Keep those controls
 independent of detail bones for clothing, hands and props.
 
 1. Add a parent before its children in `hierarchy.js` and supply its
@@ -105,7 +121,7 @@ independent of detail bones for clothing, hands and props.
 
 ## Animation authoring
 
-- Use the five numbered sheets in `concept/` for the worker. `techniques.js`
+- Use the five numbered sheets in `concept/demo/` for the worker. `techniques.js`
   contains the additional move sequences. A grouped move in `profile.js`
   appears in the T list and gets a direct shortcut. Use a unique key,
   declare the striking limb and align the contact fraction to a pose key.
@@ -120,7 +136,7 @@ independent of detail bones for clothing, hands and props.
   pose descriptors are degrees; clip time is normalized from 0 to 1.
 - Keep each move readable: establish anticipation, transfer force through the
   hips and torso, emphasize the contact pose, then show follow-through and
-  recovery. Use the reference sketches in `concept/` for silhouettes and
+  recovery. Use the reference sketches in `concept/demo/` for silhouettes and
   timing.
 - For foot-target poses, author `FootTarget`, `FootRot`, and `KneePole`
   together. They are in character-facing space; the IK solver preserves leg
@@ -145,19 +161,32 @@ independent of detail bones for clothing, hands and props.
 - Update the relevant documentation when behavior or controls change.
 - Do not add a dependency unless the existing stack cannot meet the need.
 
-## Validation
+## WSL safety and validation (supersedes earlier automatic Chromium instructions)
 
-Run the smallest checks that cover the change:
+Inspect scripts, hooks, Vite configuration and test import chains before running
+checks. The default `npm test` must remain browser-independent and sequential.
+Run the relevant groups or direct safe checks.
 
 ```sh
+npm run test:unit
+npm run test:physics
+npm run test:motion
+npm run test:sprites
 npm run build
 node tests/motion.mjs
 node tests/gait.mjs
-node tests/techniques.mjs
-node tests/roster.mjs
-NO_CAPTURES=1 npm test
+git diff --check
 ```
 
-`npm test` launches a local Vite server and Playwright Chromium. If the default
-Playwright browser is unavailable, install it with `npx playwright install
-chromium` or set `CHROMIUM_PATH` to an installed Chromium executable.
+Only the user may invoke `npm run test:browser`, `npm run test:full`,
+`npm run profile:browser` or Chromium-based `npm run bake`. Do not launch
+Playwright or Chromium, browser benchmarks, bulk baking, screenshots, previews
+or recordings. Do not modify Windows or WSL configuration. Retain browser tests
+including skinning and rooftop helpers. Mark unrun checks pending manual
+validation. The user reviews visuals directly in the game.
+
+Keep baking separate from builds and tests. Never overlap with browser checks.
+Serialize work through one renderer, character and clip. Stream frames to disk,
+resume by content, bound atlas memory, release GPU resources and report peak
+memory and progress. Evaluate 192/256 px and 12–24 fps within the Plan budget
+before scaling. Keep hit and recovery times in gameplay data.

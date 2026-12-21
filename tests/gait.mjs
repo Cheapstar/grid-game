@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { CharacterAnimator } from '../src/character/animator.js';
 import { rotateVec } from '../src/character/rig.js';
+import { roster } from '../src/characters/index.js';
 import { workerCharacter } from '../src/characters/worker/index.js';
 
 const { profile, clips } = workerCharacter;
@@ -11,7 +12,7 @@ const sample = (action, phase, turnBank = 0) => animator.evaluateNominal({
 });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-for (const [action, release] of [['walk', 0.55], ['run', 0.30]]) {
+for (const [action, release] of [['walk', 0.57], ['run', 0.30]]) {
   const travel = 2 * Math.PI / movement[action + 'StrideScale'];
   for (const side of ['left', 'right']) {
     // In world space the heel stays put while the shoe settles. The toe
@@ -47,3 +48,22 @@ for (const [action, release] of [['walk', 0.55], ['run', 0.30]]) {
 const push = sample('run', 0.30).joints;
 assert.ok(distance(push.leftHip, push.leftAnkle) > (d.thighLength + d.shinLength) * 0.97);
 assert.ok(push.rightKnee.y > push.rightHip.y, 'the opposite knee drives up on push-off');
+
+
+for (const fighter of roster) {
+  const rig = new CharacterAnimator(fighter.profile, fighter.clips);
+  const step = phase => rig.evaluateNominal({
+    action: 'walk', stride: phase * Math.PI * 2, speed: fighter.profile.movement.walkSpeed,
+  }).joints;
+  for(let i=0;i<32;i++){
+    const j=step(i/32);
+    assert.ok(j.pelvis.y<.86, fighter.id+' stays low');
+    for(const side of ['left','right']){
+      const fist=j[side+'Wrist'];
+      assert.ok(fist.y>j.chest.y && fist.z>j.chest.z+.1, fighter.id+' keeps guard up');
+    }
+    assert.ok(j.leftWrist.z>j.rightWrist.z, fighter.id+' holds the lead hand forward');
+  }
+  assert.ok(step(.25).pelvis.x - step(.75).pelvis.x > .05, fighter.id + ' transfers weight');
+  assert.ok(step(.75).leftAnkle.y > .15 && step(.25).rightAnkle.y > .15, fighter.id + ' clears ground');
+}

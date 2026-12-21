@@ -333,6 +333,21 @@ export class RagdollSimulation {
     this.bodies.pelvis.applyImpulse({ x: x * 0.55, y: y * 0.42, z: z * 0.55 }, true);
     this.bodies.head.applyImpulse({ x: x * 0.2, y: y * 0.28, z: z * 0.2 }, true);
 
+    // Windmill both arms and kick one knee up. Angular kicks leave the
+    // launch impulse intact, and the existing joint limits catch the limbs.
+    const kick = Math.min(1, Math.hypot(x,y,z)/140);
+    const right = {x:Math.cos(this.yaw),z:-Math.sin(this.yaw)};
+    const lead = x*right.x + z*right.z < 0 ? -1 : 1;
+    for (const side of ['left','right']) {
+      const sign = side==='left' ? 1 : -1;
+      const swing = sign*lead*kick;
+      const flap = sign*15*kick;
+      addAngvelWorld(this.bodies[side+'UpperArm'],
+        8*swing*right.x-flap*right.z, 2*swing, 8*swing*right.z+flap*right.x);
+      addAngvelWorld(this.bodies[side+'Thigh'], -12*swing*right.x,0,-12*swing*right.z);
+      addAngvelWorld(this.bodies[side+'Shin'], 9*swing*right.x,0,9*swing*right.z);
+    }
+
     // 3D rotational whip perpendicular to horizontal impulse (cross product with up).
     const torqueAxis = { x: z, y: 0.35 * (Math.abs(x) + Math.abs(z)), z: -x };
     const tLen = Math.hypot(torqueAxis.x, torqueAxis.y, torqueAxis.z) || 1;
@@ -540,8 +555,8 @@ export class RagdollSimulation {
       sealAngle: 0,
       leftHandOpen: this.age < 0.7 || speed > 2.2,
       rightHandOpen: this.age < 0.7 || speed > 2.2,
-      leftHandScale: 1,
-      rightHandScale: 1,
+      leftHandScale: 1 + .25*this.headShock,
+      rightHandScale: 1 + .25*this.headShock,
       expression: this.headShock > 0.28 || speed > 2.8 ? 'yell' : 'grit',
       blink: false,
       glassesPop: Math.min(1, this.headShock * 1.1),

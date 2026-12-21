@@ -1,3 +1,11 @@
+# Clock Out 1v1 · 22 December 2026
+
+Local implementation and browser-free validation are recorded in the [checkpoint](RIG_CHECKPOINT.md). The compiled escrow, simulation, outbox restart, loopback WebSocket and WebTransport checks passed. The [runbook](README.md#clock-out-1v1) includes separate devnet and recovery scripts. Deployment is deferred at the user's request. No live receipt or browser acceptance is claimed.
+
+# Historical prototype notes
+
+See [Plan.md](concept/Clock-Out-Plan-Art/Plan.md) for the current roadmap and [RIG_CHECKPOINT.md](RIG_CHECKPOINT.md) for migration progress. Earlier browser and capture practices below are retired. Follow the WSL constraints in [Agents.md](Agents.md).
+
 Original prompt: Okay now get this closer to the specified background and character_artstyle. Use internet to get Skills.md and references whatever you need and get me the prototype as specified.
 
 Desktop focus requested. Using the archived OpenAI develop-web-game SKILL.md as a testing reference. Local Playwright is already installed. The cleaned street plate in src/alley.png was derived from background.png. Original images stay available for comparison. Worker and props use articulated inked drawings, with the camera and Rapier colliders aligned to the new plate.

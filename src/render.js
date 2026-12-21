@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { bindWorkerPaint, loadWorkerPaint } from './characters/worker/paint.js';
-import { bindStaffPaint } from './characters/staff-paint.js';
-import { Humanoid3D } from './character/humanoid3d.js';
-import { RigOverlay3D } from './character/rig-overlay.js';
-import { STAGE_DEPTH } from './character/rig.js';
+import { createActors } from '#actors';
 import { drawDummy } from './props.js';
+import { matchArt } from './match-art.js';
+import { buildFloor } from './floor-art.js';
+import { officeProps } from './office-props.js';
 import { project, px, pitch, modelScale, bag, start, cooldown } from './game.js';
 import { rooftop, roofSize } from './rooftop.js';
-import { castShadow, marker, footContact, brushTrail, burst, paperwork, ellipse, dizzyStars } from './effects.js';
+import { castShadow, marker, footContact, brushTrail, burst, paperwork, ellipse } from './effects.js';
 
 function sprite(scene, width, height, baseline, density = 2, anchor = 0.5) {
   const surface = document.createElement('canvas');
@@ -57,25 +56,35 @@ function cameraTrack(camera) {
   let previousWidth = 0;
   let previousHeight = 0;
   return (w, h, game, player, charge, closeUp) => {
-    const dt = game.time - last;
+    const dt = game.clock - last;
     const resized = w !== previousWidth || h !== previousHeight;
-    const follow = resized || game.time < 0.02 || dt < 0 ? 1 : 1 - Math.exp(-dt * 7);
+    const follow = resized || game.clock < 0.02 || dt < 0 ? 1 : 1 - Math.exp(-dt * 7);
     previousWidth = w;
     previousHeight = h;
-    last = game.time;
-    const nextZoom = desktopZoom(w, h, closeUp) * (closeUp ? 1 : 1 + charge * .095);
-    zoom += (nextZoom - zoom) * follow;
-    const sizeX = w * 0.5 / zoom;
-    const sizeY = h * 0.5 / zoom;
-    const ground = project({ ...game.pos, y: 0 });
-    const x = closeUp ? player.x + 32 * game.dir : roofSize.x / 2 + (player.x - start.x) * .77;
-    const y = closeUp ? player.y - 67
-      : start.y - sizeY * .27 + (ground.y - start.y) * .89 - (ground.y - player.y) * .48;
-    // Clamp after easing too, including the transition out of close-up.
-    const margin = 9;
-    center.x = clamp(center.x + (x - center.x) * follow, sizeX + margin, roofSize.x - sizeX - margin);
-    center.y = clamp(center.y + (y - center.y) * follow, sizeY + margin, roofSize.y - sizeY - margin);
-    const shake = Math.pow(Math.max(0, (game.hit - 0.72) / 0.28), 2) * game.power * 4.3;
+    last = game.clock;
+    const rival = project(game.rival.pos);
+    const span = Math.abs(player.x - rival.x), rise = Math.abs(player.y - rival.y);
+    const pair = game.local;
+    const desired = desktopZoom(w,h,closeUp) * (closeUp ? 1 : (game.indoor || game.match ? 1.32 : 1) + charge*.095);
+    const fit = Math.min(w/(span+214),h/(rise+380));
+    const nextZoom = pair ? Math.min(desired,fit) : desired;
+    zoom += (nextZoom-zoom)*follow;
+    if(pair) zoom = Math.min(zoom,fit);
+    const sizeX=w*.5/zoom, sizeY=h*.5/zoom;
+    const near = pair ? .5 : Math.max(0,1-Math.hypot(span,rise)/550)*.34;
+    const x=player.x+(rival.x-player.x)*near;
+    const y=player.y+(rival.y-player.y)*near - (pair ? 85 : sizeY*.26);
+    const dead=pair||resized||!last ? 0 : 38;
+    center.x += (clamp(center.x,x-dead,x+dead)-center.x)*follow;
+    center.y += (clamp(center.y,y-dead*.5,y+dead*.5)-center.y)*follow;
+    const mx=pair?Math.max(0,sizeX-span*.5-78):sizeX*.3;
+    const my=pair?Math.max(0,sizeY-rise*.5-170):sizeY*.28;
+    center.x=clamp(center.x,x-mx,x+mx);
+    center.y=clamp(center.y,y-my,y+my);
+    center.x=clamp(center.x,-1070+Math.min(sizeX*.55,390),1710-Math.min(sizeX*.55,350));
+    center.y=clamp(center.y,-490+Math.min(sizeY*.55,245),1150-Math.min(sizeY*.55,200));
+    const shake = game.reduced ? 0 : Math.max(game.shock*3.6,...game.fighters.map(f=>
+      Math.pow(Math.max(0,(f.hit-.72)/.28),2)*f.power*4.3));
     camera.position.set(center.x + shake * Math.cos(game.time * 130), -center.y + shake * Math.sin(game.time * 114), 10);
     Object.assign(camera, { left: -sizeX, right: sizeX, top: sizeY, bottom: -sizeY });
     camera.updateProjectionMatrix();
@@ -91,7 +100,13 @@ export async function createView(host) {
   host.append(renderer.domElement);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const track = cameraTrack(camera);
-  const [background, workerPaint] = await Promise.all([rooftop(scene), loadWorkerPaint()]);
+  const terrace = new THREE.Group();
+  scene.add(terrace);
+  const [background,actors,floorArt] = await Promise.all([
+    rooftop(terrace),createActors(scene,renderer,sprite),buildFloor(scene,sprite),
+  ]);
+  const drawMatch = matchArt(scene,sprite);
+  const drawItems = officeProps(scene, sprite);
   let resized = true;
   new ResizeObserver(() => { resized = true; }).observe(host);
 
@@ -108,83 +123,15 @@ export async function createView(host) {
     };
   }
 
-  const charScene = new THREE.Scene();
-  const charCamera = new THREE.OrthographicCamera(-2.25, 2.25, 2.9, -0.85, 0.1, 30);
-  const camBack = {
-    x: STAGE_DEPTH.x * Math.cos(pitch) * 10,
-    y: Math.sin(pitch) * 10,
-    z: STAGE_DEPTH.z * Math.cos(pitch) * 10,
-  };
-  charCamera.position.set(camBack.x, camBack.y, camBack.z);
-  charCamera.up.set(0, 1, 0);
-  charCamera.lookAt(0, 0, 0);
-  charCamera.updateProjectionMatrix();
-  charCamera.updateMatrixWorld();
-
-  const charRT = new THREE.WebGLRenderTarget(1080, 900, {
-    // Filter fine ink and facial features as the camera pulls back.
-    generateMipmaps: true,
-    minFilter: THREE.LinearMipmapLinearFilter,
-    magFilter: THREE.LinearFilter,
-    format: THREE.RGBAFormat,
-    samples: renderer.capabilities.isWebGL2 ? 4 : 0,
-  });
-  charRT.texture.colorSpace = THREE.SRGBColorSpace;
-
-  const charWidthPx = 4.5 * px;  // 360 px
-  const charHeightPx = 3.75 * px; // 300 px
-  const charBaselinePx = 2.9 * px; // 232 px
-  const workerMesh = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: charRT.texture, transparent: true, depthTest: false, depthWrite: false }),
-  );
-  workerMesh.scale.set(charWidthPx, charHeightPx, 1);
-  workerMesh.center.set(0.5, 1 - charBaselinePx / charHeightPx);
-  scene.add(workerMesh);
-
-  // GPU wet-tile reflection sampling the live 3D character texture directly.
-  const reflectionUniforms = {
-    uTex: { value: charRT.texture },
-    uTime: { value: 0 },
-    uAlpha: { value: 0.24 },
-  };
-  const reflectionMat = new THREE.ShaderMaterial({
-    uniforms: reflectionUniforms,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform sampler2D uTex;
-      uniform float uTime, uAlpha;
-      varying vec2 vUv;
-      void main() {
-        float yFromFoot = 1.0 - vUv.y;
-        float srcY = mix(68.0 / 300.0, 290.0 / 300.0, yFromFoot);
-        float ripple = sin(yFromFoot * 52.0 + uTime * 4.5) * (0.004 + yFromFoot * 0.012);
-        vec4 c = texture2D(uTex, vec2(vUv.x + ripple, srcY));
-        float fade = (1.0 - smoothstep(0.15, 0.95, yFromFoot)) * uAlpha;
-        gl_FragColor = vec4(c.rgb * 0.85, c.a * fade);
-      }`,
-  });
-  const reflectionMesh = new THREE.Mesh(new THREE.PlaneGeometry(charWidthPx, charHeightPx * 0.62), reflectionMat);
-  scene.add(reflectionMesh);
-
-  let currentCharId = null;
-  let humanoid = null;
-  const rigOverlay = new RigOverlay3D();
-  charScene.add(rigOverlay.group);
-
+  const rivalShadow = sprite(scene, 288, 162, 77);
+  const rivalTag = sprite(scene, 110, 36, 35);
+  const rivalImpact = sprite(scene, 530, 427, 232, 1.5);
+  let tagText;
   const target = sprite(scene, 300, 249, 220);
   const targetPos = project(bag);
   target.place(targetPos, targetPos.y);
   const shadow = sprite(scene, 288, 162, 77);
   const nameplate = sprite(scene, 120, 52, 51);
-  const stars = sprite(scene, 60, 36, 18);
   // Canvas effects were drawn around a 100px-per-metre figure. The joint
   // coordinates already include the current model scale.
   const actorPixels = px * modelScale;
@@ -194,50 +141,51 @@ export async function createView(host) {
   const impact = sprite(scene, 530, 427, 232, 1.5);
   const blast = sprite(scene, 712, 464, 317, 1.25, 0.25);
   let lastHit = -1;
-  let lastTime = -1;
   let lastCharge = -1;
-  let lastRigVisible = false;
-
-  function ensureCharacter(character) {
-    if (humanoid && currentCharId === character.id) return;
-    if (humanoid) {
-      charScene.remove(humanoid.root);
-      // Outlines share geometry with their fill. Only the developer atlas
-      // belongs to the view and needs to survive character changes.
-      const resources = new Set([humanoid.rig.skeleton]);
-      humanoid.root.traverse(part => {
-        if (!part.isMesh) return;
-        resources.add(part.geometry);
-        resources.add(part.material);
-        for (const { value } of Object.values(part.material.uniforms ?? {})) {
-          if (value?.isTexture && value !== workerPaint) resources.add(value);
-        }
-      });
-      for (const resource of resources) resource.dispose();
-    }
-    humanoid = new Humanoid3D(character.profile);
-    if (character.id === 'worker') bindWorkerPaint(humanoid, character.profile, workerPaint);
-    else if (character.portrait) {
-      // Keep procedural cloth visible while the selected sheet decodes.
-      const model = humanoid;
-      new THREE.TextureLoader().load(character.portrait.sheet, texture => {
-        if (model !== humanoid) return texture.dispose();
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 4;
-        bindStaffPaint(model, character.id, texture);
-        lastTime = -1;
+  function drawRival(game) {
+    const f = game.rival;
+    const p = project(f.pos);
+    const floor = project({ ...f.pos, y: 0 });
+    rivalShadow.place(floor, floor.y + .04);
+    rivalShadow.draw(c => {
+      c.save();
+      c.scale(effectScale, effectScale * .23);
+      ellipse(c, 0, 0, 61, 60, '#04071082');
+      c.restore();
+      if (!actors.shadows) castShadow(c, f.skeleton.joints, point => characterOffset(point, f.displayYaw, true), actorPixels, .84);
+    });
+    const text = game.local ? 'P2' : 'CPU';
+    if (tagText !== text) {
+      tagText = text;
+      rivalTag.draw(c => {
+        c.font = 'italic 800 17px "Barlow Condensed"';
+        c.textAlign = 'center';
+        c.strokeStyle = '#10171b';
+        c.lineWidth = 3;
+        c.fillStyle = '#ff885f';
+        c.strokeText(text, 0, -12);
+        c.fillText(text, 0, -12);
+        c.fill(new Path2D('M-6 -7 H6 L0 0Z'));
       });
     }
-    charScene.add(humanoid.root);
-    currentCharId = character.id;
-    lastTime = lastHit = lastCharge = -1;
-    renderer.domElement.setAttribute('aria-label', character.name + ' training on a rooftop with a punching bag');
+    rivalTag.place({ x: p.x, y: p.y - 119 }, 2009);
+    rivalTag.mesh.visible = !f.ragdoll && !f.move;
+    rivalImpact.mesh.visible = f.hit > (f.impactMove==='stamp'?0:.78);
+    if (rivalImpact.mesh.visible) {
+      const at = f.hitBag ? targetPos : project(game.pos);
+      rivalImpact.place({ x: at.x, y: at.y - 74 }, 1990);
+      rivalImpact.draw(c => burst(c, f));
+    }
   }
 
+  let split=false;
   function render(game, options = {}) {
+    renderer.info.reset();
+    renderer.info.autoReset=false;
     const { showRig = false, closeUp = false } = options;
-    ensureCharacter(game.character);
-
+    const description = game.character.name + ' versus ' + game.rival.character.name +
+      (game.indoor ? ' in the office' : ' on the rooftop');
+    if (renderer.domElement.getAttribute('aria-label') !== description) renderer.domElement.setAttribute('aria-label', description);
     const p = project(game.pos);
     const groundPos = project({ ...game.pos, y: 0 });
     const charge = game.move?.ultimate ? Math.max(0, Math.sin(game.t * Math.PI * 1.83)) : 0;
@@ -250,11 +198,16 @@ export async function createView(host) {
     }
 
     const center = track(host.clientWidth, host.clientHeight, game, p, charge, closeUp);
-    background(game, charge, center);
+    target.mesh.visible = !game.match;
+    background(game,charge,center);
+    floorArt(game,game.fighters.map(f=>project(f.pos)),options.debug);
+    drawRival(game);
     const order = groundPos.y;
-    const priority = game.move?.power ? Math.max(order, targetPos.y + 1) : order;
+    const priority = game.move?.power && !game.indoor && !game.match ? Math.max(order, targetPos.y + 1) : order;
     const under = Math.max(0, groundPos.y - p.y);
 
+    const meshes = actors.draw(game,showRig,priority);
+    drawItems(game,actors.grip);
     shadow.place(groundPos, order + 0.05);
     shadow.draw(c => {
       const alpha = Math.max(0.28, 1 - under / 140);
@@ -268,11 +221,11 @@ export async function createView(host) {
       ellipse(c, -4, 0, 72, 67, grad);
       c.restore();
       const onFloor = point => characterOffset(point, game.displayYaw, true);
-      castShadow(c, game.skeleton.joints, onFloor, actorPixels, alpha);
+      if (!actors.shadows) castShadow(c, game.skeleton.joints, onFloor, actorPixels, alpha);
       c.save();
       marker(c, game, effectScale, showRig);
       c.restore();
-      if (game.grounded && !game.ragdoll) {
+      if (!actors.shadows && game.grounded && !game.ragdoll) {
         for (const side of ['left', 'right']) {
           const ankle = game.skeleton.joints[side + 'Ankle'];
           const toe = game.skeleton.joints[side + 'Toe'];
@@ -284,70 +237,28 @@ export async function createView(host) {
       }
     });
 
-    if (lastHit !== game.hit) {
+    const hitter = game.rival.hitBag && game.rival.hit > (game.hitBag ? game.hit : 0) ? game.rival : game;
+    const bagHit = hitter.hitBag ? hitter.hit : 0;
+    if (lastHit !== bagHit) {
       target.draw(c => {
-        const stamped = game.impactMove === 'stamp' && game.hit > 0;
+        const stamped = hitter.impactMove === 'stamp' && bagHit > 0;
         if (stamped) {
-          const age = Math.max(0, 1 - game.hit - 0.17);
+          const age = Math.max(0, 1 - bagHit - 0.17);
           const s = 0.755 * Math.cos(19 * age) * Math.exp(-6.6 * age);
           c.scale(1 + 0.48 * s, 1 - s);
         }
-        drawDummy(c, { time: game.time, hit: stamped ? 0 : game.hit, power: game.power, dir: game.impactDir });
+        drawDummy(c, { time: game.time, hit: stamped ? 0 : bagHit, power: hitter.power, dir: hitter.impactDir });
       });
-      lastHit = game.hit;
+      lastHit = bagHit;
     }
 
     target.mesh.material.opacity = Math.abs(p.x - targetPos.x) < 55 && groundPos.y < targetPos.y ? 0.55 : 1;
 
-    workerMesh.position.set(p.x, -p.y, 0);
-    workerMesh.renderOrder = priority + 0.1;
-
-    if (lastTime !== game.time || game.time === 0 || lastRigVisible !== showRig) {
-      const squash = Math.sin(game.landing * Math.PI) * 0.055;
-      humanoid.root.rotation.y = game.displayYaw;
-      humanoid.root.scale.set(modelScale * (1 + squash * 0.35), modelScale * (1 - squash), modelScale * (1 + squash * 0.35));
-      humanoid.applyPose(game.skeleton);
-
-      rigOverlay.group.rotation.y = game.displayYaw;
-      rigOverlay.group.scale.copy(humanoid.root.scale);
-      rigOverlay.update(humanoid.rig.positions, {
-        visible: showRig,
-        ragdoll: game.ragdoll,
-        recovering: game.recovering,
-      });
-
-      const prevTarget = renderer.getRenderTarget();
-      const prevAlpha = renderer.getClearAlpha();
-      renderer.setRenderTarget(charRT);
-      renderer.setClearColor(0x000000, 0);
-      renderer.clear();
-      renderer.render(charScene, charCamera);
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor('#02090d', prevAlpha);
-
-      lastTime = game.time;
-      lastRigVisible = showRig;
-    }
-
-    reflectionMesh.visible = under < 90;
-    if (reflectionMesh.visible) {
-      reflectionMesh.position.set(groundPos.x, -groundPos.y - (charHeightPx * 0.31) - under * 0.3, 0);
-      reflectionMesh.renderOrder = groundPos.y - 0.1;
-      reflectionUniforms.uTime.value = game.time;
-      reflectionUniforms.uAlpha.value = 0.24 * (1 - under / 90);
-    }
-
-    const labelHeight = 1.70 * actorPixels;
+    const labelHeight = (game.indoor ? 1.81 : 1.70) * actorPixels;
     nameplate.place({ x: p.x, y: p.y - labelHeight }, 2010);
     nameplate.mesh.visible = (!closeUp || game.recharge > 0) && !game.move?.power && !game.ragdoll && game.grounded && game.mode !== 'slip';
-    stars.mesh.visible = game.mode === 'slip' && game.t > .49 && game.t < .76;
-    if (stars.mesh.visible) {
-      const head = characterOffset(game.skeleton.joints.head, game.displayYaw);
-      stars.place({ x: p.x + head.x, y: p.y + head.y - 19 }, priority + .2);
-      stars.draw(c => dizzyStars(c, game.t));
-    }
     const ready = Math.floor((1 - game.recharge / cooldown) * 5);
-    if (ready !== lastCharge || !lastTime) {
+    if (ready !== lastCharge || !game.time) {
       nameplate.draw(c => {
         c.shadowColor = '#000';
         c.shadowBlur = 4;
@@ -389,13 +300,14 @@ export async function createView(host) {
       streak.place(p, priority + 0.08);
       streak.draw(c => brushTrail(c, path, elapsed, !!game.move.strikeFoot));
     }
-    impact.mesh.visible = game.hit > 0;
+    impact.mesh.visible = game.hit > (game.impactMove==='stamp'?0:.78);
     if (impact.mesh.visible) {
       const stamp = game.impactMove === 'stamp';
       if (game.strikeContact) {
         impact.place(contactPixel(game.strikeContact), 1991);
       } else {
-        impact.place({ x: targetPos.x - game.impactDir * (stamp ? 0 : 24), y: targetPos.y - (stamp ? 35 : 96) }, 1991);
+        const at = game.hitBag ? targetPos : project(game.rival.pos);
+        impact.place({ x: at.x - game.impactDir * (stamp ? 0 : 24), y: at.y - (stamp ? 35 : 96) }, 1991);
       }
       impact.draw(c => burst(c, game));
     }
@@ -409,7 +321,45 @@ export async function createView(host) {
         paperwork(c, game.t, effectScale);
       });
     }
-    renderer.render(scene, camera);
+    if(game.match)nameplate.mesh.visible=rivalTag.mesh.visible=false;
+    drawMatch(game,meshes,actors.grip);
+    actors.finish();
+    shadow.mesh.visible=meshes[0].visible;
+    rivalShadow.mesh.visible=meshes[1].visible;
+    const width=host.clientWidth,height=host.clientHeight;
+    split=game.local && camera.top*2>(split?995:1110);
+    host.classList.toggle('split',split);
+    if(split){
+      renderer.setScissorTest(true);
+      const half=width/2;
+      const h=350,w=h*half/height;
+      for(const f of game.humans){
+        const view=camera.clone();
+        const at=project(f.pos);
+        Object.assign(view,{left:-w,right:w,top:h,bottom:-h});
+        view.position.set(at.x,65-at.y,10);
+        view.updateProjectionMatrix();
+        renderer.setViewport(half*f.id,0,half,height);
+        renderer.setScissor(half*f.id,0,half,height);
+        renderer.render(scene,view);
+      }
+      renderer.setScissorTest(false);
+      renderer.setViewport(0,0,width,height);
+    }else renderer.render(scene,camera);
   }
-  return { render, renderer };
+  function textureMiB(){
+    // Approximate RGBA storage. Driver padding, depth and MSAA buffers are excluded.
+    const maps=new Set();
+    for(const root of [scene,...actors.roots])root.traverse(part=>{
+      const material=part.material;
+      if(material?.map)maps.add(material.map);
+      for(const {value} of Object.values(material?.uniforms??{}))if(value?.isTexture)maps.add(value);
+    });
+    let bytes=0;
+    for(const map of maps)if(map.image?.width)bytes+=map.image.width*map.image.height*4*(map.generateMipmaps?4/3:1);
+    return Math.round(bytes/1048576);
+  }
+  return { render, renderer, textureMiB, actorStats:actors.stats, framing: () => ({
+    split, x: camera.position.x, y: -camera.position.y, width: camera.right * 2, height: camera.top * 2,
+  }) };
 }

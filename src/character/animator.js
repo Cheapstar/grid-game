@@ -170,6 +170,14 @@ export class CharacterAnimator {
       turnBank = 0,
     } = state;
 
+    // The baker and remote actors share a fall with a seamless recovery cut.
+    if (action === 'ragdoll' || action === 'recovering') {
+      const phase = action === 'ragdoll' ? .61*t : .61 + .39*t;
+      return evalClip3D(this.clips.pratfall, phase, this.profile, {
+        action, t, expression:phase<.49?'yell':'grit', blink:phase>.31&&phase<.4,
+        glassesPop:Math.max(0,1-phase*2), leftHandScale:1.18, rightHandScale:1.18,
+      });
+    }
     const guard = this.clips.guard;
     const clip = this.clips[action];
 
@@ -178,18 +186,19 @@ export class CharacterAnimator {
     const blastPulse = action === 'special' ? pulse(t, 0.44, 0.72) : 0;
     const kickPulse = strike?.strikeFoot ? pulse(t, strike.contact - 0.07, strike.contact + 0.20) : 0;
     const slip = action === 'slip' && t > .11 && t < .69;
-    const shout = slip || kickPulse || blastPulse || (action === 'stamp' && t > 0.44 && t < 0.66);
+    const shout = ((action === 'smash' || action === 'toss') && t > .32 && t < .68) || slip || kickPulse || blastPulse || (action === 'stamp' && t > 0.44 && t < 0.66);
     const blink = !shout && !punchPulse && (time % 4.7) > 4.58;
     const expression = shout ? 'yell' : (punchPulse || action === 'run') ? 'grit' : 'guard';
 
+    const accent = this.profile.id === 'worker' ? .26 : .19;
     const extras = {
       action,
       t,
       expression,
       blink,
       glassesPop: Math.max(this.effectiveGlassesPop, slip ? pulse(t, .22, .54) * .42 : 0),
-      leftHandScale: 1 + (strike?.strikeHand === 'left' ? punchPulse * 0.19 : 0) + blastPulse * 0.18,
-      rightHandScale: 1 + (strike?.strikeHand === 'right' ? punchPulse * 0.19 : 0) + blastPulse * 0.18,
+      leftHandScale: 1 + (strike?.strikeHand === 'left' ? punchPulse * accent : 0) + blastPulse * 0.18,
+      rightHandScale: 1 + (strike?.strikeHand === 'right' ? punchPulse * accent : 0) + blastPulse * 0.18,
     };
 
     if (clip) {
@@ -224,11 +233,19 @@ export class CharacterAnimator {
       return pose3DToSkeleton(falling, this.profile, { ...extras, tiePitch: this.tiePitch });
     }
 
+    const slump = state.slump ? {
+      spineRot:[24,-5,-3],headRot:[12,5,1],rightPalmPlant:0,leftPalmPlant:0,
+      leftUpperArmRot:[-15,-14,12],rightUpperArmRot:[-16,16,-12],leftElbowBend:20,rightElbowBend:23,
+    } : {};
+    const carry = state.carrying ? {
+      rightPalmPlant: 1, rightPalmTarget: [-.25, 1.18 + .025 * Math.sin(stride), .31],
+      rightElbowPole: [-.6, .62, -.2], rightHandOpen: false,
+    } : {};
     if (action === 'walk' || action === 'run') {
       const gait = action === 'run' ? run : walk;
       const pose = gait({ stride, speed, turnBank, time, drive: this.walkDrive }, this.profile);
       pose.pelvisPos[1] += this.squashSpring * 0.5;
-      return pose3DToSkeleton(pose, this.profile, {
+      return pose3DToSkeleton({ ...pose, ...slump, ...carry }, this.profile, {
         ...extras,
         tiePitch: this.tiePitch + pose.tiePitch,
         tieRoll: this.tieRoll + pose.tieRoll,
@@ -268,7 +285,7 @@ export class CharacterAnimator {
       ],
     };
 
-    return pose3DToSkeleton(idlePose, this.profile, {
+    return pose3DToSkeleton({ ...idlePose, ...slump, ...carry }, this.profile, {
       ...extras,
       tiePitch: this.tiePitch,
       tieRoll: this.tieRoll,
@@ -294,8 +311,8 @@ export class CharacterAnimator {
       const wasClip = !!this.clips[this.lastAction];
       const isClip = !!this.clips[action];
       if (this.currentPose.ragdoll) this.startTransition(this.currentPose, 0.28);
-      else if (action === 'walk' && this.lastAction === 'idle') this.startTransition(this.currentPose, .24);
-      else if (action === 'idle' && this.lastAction === 'walk') this.startTransition(this.currentPose, .42);
+      else if (action === 'walk' && this.lastAction === 'idle') this.startTransition(this.currentPose, .105);
+      else if (action === 'idle' && this.lastAction === 'walk') this.startTransition(this.currentPose, .15);
       else if (!isClip) this.startTransition(this.currentPose, wasClip ? 0.08 : 0.11);
       else if (!wasClip) this.startTransition(this.currentPose, 0.06);
       this.lastAction = action;

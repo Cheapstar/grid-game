@@ -78,6 +78,20 @@ export class Sound {
     };
 
     switch (event) {
+      case 'step':
+        layer('triangle', 118, 49, .11, .05 * power);
+        layer('air', 1580, 400, .085, .19 * power);
+        break;
+      case 'break':
+        layer('triangle', 168, 46, .26, .24);
+        layer('air', 5100, 550, .38, .96);
+        for (let i = 0; i < 6; i++) {
+          layer('sine', 1300 + 396 * i, 800 + 376 * i, .17, .026, .002, i * .033);
+        }
+        break;
+      case 'toss':
+        layer('air', 1800, 260, .23, .64, .025, .21);
+        break;
       case 'thunder':
         layer('air', 157, 52, 2.4, .62, .12);
         layer('air', 95, 46, 3.2, .48, .24, .28);

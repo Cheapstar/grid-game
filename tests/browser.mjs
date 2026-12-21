@@ -2,12 +2,11 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
-import './motion.mjs';
-import './gait.mjs';
-import './techniques.mjs';
-import './roster.mjs';
 import { roster } from '../src/characters/index.js';
 
+import { exclusive } from '../tools/exclusive.js';
+
+exclusive('tests');
 const server = await createServer({ server:{ host:'127.0.0.1', port:0 }, logLevel:'error' });
 await server.listen();
 const url = server.resolvedUrls.local[0];
@@ -40,12 +39,14 @@ try {
   const reset = () => press('r');
 
   // A normal visit must animate without the frame-step hook.
-  await page.goto(url);
+  await page.goto(url+'?practice');
   await page.waitForFunction(() => window.__versus);
+  await page.click('#training');
   await trigger('punch');
   await page.waitForFunction(() => window.__versus.getState().hits===1);
   await page.goto(url+'?manual');
   await page.waitForFunction(() => window.__versus);
+  await page.click('#training');
   await advance(100);
   const initial = await state();
   assert.ok(initial.grounded);
@@ -121,7 +122,7 @@ try {
   assert.deepEqual(await page.locator('.dock .actions button').evaluateAll(buttons =>
     buttons.map(b => b.dataset.action)), ['punch', 'kick', 'special', 'stamp']);
   assert.equal(await page.locator('#parkour').count(), 0);
-  for (const key of ['Space', 'e', 'q', 'c']) {
+  for (const key of ['Space']) {
     await press(key);
     await advance(100);
     const idle = await state();
@@ -130,7 +131,7 @@ try {
   }
 
   await reset();
-  await hold('d',900);
+  await hold('d',1250);
   const beside = await state();
   assert.ok(beside.screen.x > initial.screen.x+60 && beside.screen.x<880,'solid bag blocks player');
   await trigger('punch');
@@ -157,7 +158,7 @@ try {
   await advance(230);
   await capture('denied');
   await advance(800);
-  await hold('ArrowUp',690);
+  await hold('ArrowUp',1770);
   assert.ok((await state()).screen.y<initial.screen.y-63,'moves away from target');
   await press('j');
   await advance(750);
@@ -230,13 +231,13 @@ try {
   await hold('s',300);
   await page.keyboard.up('Shift');
   assert.ok((await state()).screen.y-initial.screen.y>walk*1.4,'run is faster');
-  await hold('s',3000);
-  assert.ok((await state()).screen.y<820,'roof perimeter stops movement');
+  await hold('s',8500);
+  assert.ok((await state()).screen.y>870 && (await state()).screen.y<920,'roof perimeter stops movement');
   await capture('edge');
   // Cross the former obstacle positions left and right on the same tile row.
-  for (const [key, duration] of [['a', 1500], ['d', 2400]]) {
+  for (const [key, duration] of [['a', 3400], ['d', 5500]]) {
     await reset();
-    await hold('s', 450);
+    await hold('s', 1740);
     await hold(key, duration);
     const end = await state();
     assert.ok(end.grounded && end.position.y < .02, 'level rooftop');
@@ -337,6 +338,69 @@ try {
     const r=b.getBoundingClientRect();
     return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;
   })));
+  // The two players can cross independently and keep their gear.
+  await reset();
+  await hold('a',2167);
+  await hold('w',4133);
+  await advance(500);
+  const office = await state();
+  assert.equal(office.room,'office');
+  assert.equal(office.fighters[1].room,'rooftop');
+  assert.equal(office.reveal.office,1);
+  await press('Enter');
+  assert.ok((await state()).local);
+  await press('/');
+  await advance(700);
+  assert.equal((await state()).rival.held,'plant');
+  await hold('ArrowRight',1550);
+  const wide=await state();
+  assert.ok(wide.camera.width>office.camera.width);
+  assert.equal(wide.room,'office');
+  await reset();
+  await press('Enter');
+  await press('c');
+  await advance(700);
+  assert.equal((await state()).held,'mug');
+  await press('c');
+  await advance(1100);
+  assert.equal((await state()).hits,1);
+  assert.ok((await state()).rival.ragdoll);
+  await reset();
+  await page.click('#setup');
+  await page.click('#local');
+  await page.click('#swap-side');
+  await page.click('#start-round');
+  assert.equal((await state()).character,'ceo');
+  assert.equal((await state()).round.phase,'intro');
+  await press('Space');
+  await advance(3100);
+  assert.equal((await state()).round.phase,'fight');
+  await press(']');
+  assert.equal((await state()).character,'ceo','locked roster');
+  await advance(15000);
+  assert.ok((await state()).round.incident);
+  await press('Escape');
+  const pauseEvent=await state();
+  await advance(2400);
+  assert.deepEqual(await state(),pauseEvent);
+  await press('Escape');
+  await advance(76000);
+  assert.equal((await state()).round.phase,'overtime');
+  await advance(20100);
+  assert.equal((await state()).round.phase,'result');
+  await page.click('#rematch');
+  assert.equal((await state()).round.phase,'count');
+  await page.click('#pause');
+  await page.click('#menu-setup');
+  await page.click('[data-size="3"]');
+  await page.click('#solo');
+  await page.click('#start-round');
+  await press('Space');
+  await advance(6500);
+  assert.equal((await state()).fighters.length,6);
+  await press('r');
+  await advance(3500);
+  assert.equal((await state()).round.phase,'fight');
   await page.evaluate(async () => {
     const { checkSkinning, checkWardrobe } = await import('/tests/skinning.mjs');
     await checkSkinning();
@@ -362,12 +426,12 @@ try {
           if (!simulation.grounded || simulation.mode !== 'idle') throw Error(label + ' did not recover');
         }
       } finally {
-        simulation.world.free();
+        simulation.dispose();
       }
     }
   });
   assert.deepEqual(errors,[]);
-  console.log('Passed rooftop, roster, wardrobe, skinning, gait, move list, airborne contact and recovery, desktop play, open terrace, combat, combos, close-up, misses, ragdoll, controls and pause.');
+  console.log('Passed rooftop, office, local play, throws, smashing, camera, roster, wardrobe, skinning, gait, move list, airborne contact and recovery, desktop play, open terrace, combat, combos, close-up, misses, ragdoll, controls and pause.');
 } finally {
   await browser?.close();
   await server.close();

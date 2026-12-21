@@ -3,7 +3,7 @@ import { pose3DToSkeleton } from '../../character/rig.js';
 import { guard } from './clips.js';
 
 export async function loadWorkerPaint() {
-  const url = new URL('../../../concept/CharacterArt.png', import.meta.url);
+  const url = new URL('../../../concept/demo/CharacterArt.png', import.meta.url);
   const texture = await new THREE.TextureLoader().loadAsync(url.href);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;

@@ -74,7 +74,9 @@ const CEL_FRAGMENT = /* glsl */ `
     float swatch = wash(bristles * vec2(13., 42.));
     float tooth = wash(bristles * vec2(61., 228.));
     float dab = swatch * .095 + tooth * .035;
-    float light = dot(n, uLightDir) + dab;
+    // Facet the light plane while keeping the painted normals continuous.
+    vec3 facet = floor(n * 7.0 + .5) / 7.0;
+    float light = dot(mix(n, facet, .54), uLightDir) + dab;
     float aa = clamp(fwidth(light) * .48, .008, .052);
     float lit = smoothstep(uThreshold - aa, uThreshold + aa, light);
     float mid = smoothstep(-.54 - aa, -.54 + aa, light);

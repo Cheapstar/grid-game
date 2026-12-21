@@ -28,7 +28,7 @@ export class Inspector {
   update({ mode, jointCount, boneCount, recovering, ragdoll }) {
     const label = recovering ? 'Recovering' : ragdoll ? 'Ragdoll' : mode;
     if (this.mode.textContent !== label) this.mode.textContent = label;
-    const stats = jointCount + ' joints · ' + boneCount + ' bones';
+    const stats = boneCount ? jointCount + ' joints · ' + boneCount + ' bones' : 'Sprite sockets';
     if (this.stats.textContent !== stats) this.stats.textContent = stats;
   }
 }

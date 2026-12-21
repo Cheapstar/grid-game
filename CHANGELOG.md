@@ -4,6 +4,10 @@ Notable project updates are recorded here.
 
 ## 2026-12-21
 
+- Expanded roof access to the terrace edges. Added the Corner Office and a shared camera that lowers and follows both fighters inside.
+- Added local two-player sparring and a CPU opponent that retaliates in the office. Both fighters can carry, throw and smash mugs, laptops and potted plants. Throws can miss or cause a ragdoll knockdown.
+- Added pickup, overhand throw and overhead smash clips, wrist contact, debris, impact sounds and walk footfalls. Added tests for weight transfer and opposite arm swing across the roster.
+
 - Removed the Parkour controls, standalone jump, vault, drop, slide and all three crates. The rooftop is open for movement and combat around the punching bag. Aerial attacks retain their takeoff and landing.
 - Moved free training to Rooftop Arena. The camera and collision boundaries follow the terrace.
 - Added skyline parallax, drifting papers, swaying trees, distant aircraft and traffic, office light changes, lightning and delayed thunder. Reduced motion keeps the environment still.

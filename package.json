@@ -7,16 +7,55 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/browser.mjs"
+    "test": "npm run test:unit && npm run test:physics && npm run test:motion && npm run test:sprites",
+    "test:unit": "node tests/roster.mjs",
+    "test:physics": "node tests/arena.mjs",
+    "test:motion": "node tests/motion.mjs && node tests/gait.mjs && node tests/techniques.mjs",
+    "test:sprites": "node tests/sprites.mjs && node --conditions=sprites tests/arena.mjs && node --conditions=sprites tests/sprite-game.mjs",
+    "test:browser": "NO_CAPTURES=1 node tests/browser.mjs",
+    "test:full": "npm test && npm run test:browser",
+    "profile:browser": "node tests/profile.mjs",
+    "profile:cpu": "node tests/cpu.mjs && node --conditions=sprites tests/cpu.mjs",
+    "dev:sprites": "vite --mode sprites",
+    "build:live": "vite build --mode live",
+    "bake": "node tools/sprite-baker/cli.js",
+    "contacts": "node tools/sprite-baker/contacts.js",
+    "test:duel": "node --conditions=sprites tests/duel.mjs",
+    "test:escrow": "node tests/build-escrow.mjs",
+    "clock": "node --env-file=.env duel/operator.mjs",
+    "room": "node --env-file=.env server/launch.mjs",
+    "test:transport": "cargo test --locked -j 1 -p clock-room -- --test-threads=1"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.0",
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
-    "three": "^0.181.0"
+    "@magicblock-labs/ephemeral-rollups-sdk": "0.20.2",
+    "@noble/hashes": "1.8.2",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.98.4",
+    "bs58": "6.0.0",
+    "buffer": "6.0.3",
+    "three": "^0.181.0",
+    "tweetnacl": "1.0.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",
+    "litesvm": "0.3.3",
     "vite": "^7.2.0"
+  },
+  "imports": {
+    "#actors": {
+      "sprites": "./src/sprites/actors.js",
+      "default": "./src/character/live-actors.js"
+    },
+    "#motion": {
+      "sprites": "./src/sprites/motion.js",
+      "default": "./src/character/live-motion.js"
+    },
+    "#clips": {
+      "sprites": "./src/sprites/clips.js",
+      "default": "./src/character/live-clips.js"
+    }
   }
 }

@@ -1,4 +1,5 @@
 import './style.css';
+import { lineup, updateRound } from './lineup.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game, bag, dt, moves, cooldown, project } from './game.js';
 import { Sound } from './audio.js';
@@ -15,6 +16,7 @@ const audio = new Sound();
 const buttons = {};
 const bindings = {};
 for (const [name, move] of Object.entries(moves)) {
+  if (move.contextual) continue;
   bindings[move.key] = name;
   const button = document.createElement('button');
   button.dataset.action = name;
@@ -62,9 +64,37 @@ function start(game, view) {
     () => draw(),
   );
 
+  let debug=false;
+  $('#reduce').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const app = $('#app');
+  function label(selector, text) {
+    const el = $(selector);
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  function clearKeys() {
+    game.keys.clear();
+    game.rival.keys.clear();
+  }
+
   function draw() {
-    view.render(game, { showRig: inspector.visible, closeUp });
+    game.reduced=$('#reduce').checked;
+    app.classList.toggle('reduced',game.reduced);
+    view.render(game, { showRig: inspector.visible, closeUp, debug });
+    updateRound(game);
     inspector.update(game.rigStats);
+    const camera = view.framing();
+    const bottom = Math.max(project(game.pos).y, game.local ? project(game.rival.pos).y : 0);
+    app.classList.toggle('at-edge', !game.indoor && bottom > camera.y + camera.height * .225);
+    app.classList.toggle('indoors', game.indoor);
+    label('#location', ({rooftop:'Rooftop Arena',office:'Office',restroom:'Restroom',meeting:'Meeting Room'})[game.room]);
+    label('#match', game.local ? 'P2 · ' + game.rival.hits + ' hits' : game.indoor ? '1v1 · CPU' : 'Free training');
+    const nearby = game.nearest(game);
+    label('#pickup span', game.held ? 'Throw ' + game.held.kind : nearby ? 'Grab ' + nearby.kind : 'Grab');
+    label('#join span', game.local ? 'Leave P2' : 'Join P2');
+    $('#join').setAttribute('aria-pressed', String(game.local));
+    $('#p2-help').hidden = !game.local;
+    $('#pickup').classList.toggle('ready', !!(game.held || nearby));
     for (const [name, b] of Object.entries(buttons)) {
       b.classList.toggle('active', game.mode === name);
     }
@@ -90,7 +120,7 @@ function start(game, view) {
 
   function pause(value) {
     paused = value;
-    game.keys.clear();
+    clearKeys();
     audio.setEnabled(!paused && sound);
     if (paused) menu.showModal();
     else {
@@ -104,7 +134,7 @@ function start(game, view) {
     b.onclick = () => { if (!paused) game.trigger(name); };
   }
   function pauseForSelection(open) {
-    game.keys.clear();
+    clearKeys();
     paused = open;
     audio.setEnabled(!open && sound);
     last = performance.now();
@@ -112,7 +142,8 @@ function start(game, view) {
   const handleRosterKey = rosterMenu(game.character, pauseForSelection, fighter => {
     const previous = game;
     game = new Game(previous.effect, fighter);
-    previous.world.free();
+    game.setLocal(previous.local);
+    previous.dispose();
     accumulator = 0;
     draw();
     last = performance.now();
@@ -134,6 +165,31 @@ function start(game, view) {
     showMoves(false);
     game.trigger(button.dataset.action);
   };
+  const showLineup=lineup((character,options)=>{
+    const previous=game;
+    game=new Game(previous.effect,character,options);
+    previous.dispose();
+    handleRosterKey.sync(character);
+    inspector.visible && $('#rig-toggle').click();
+    speed=1; closeUp=false; debug=false;
+    $('#speed').textContent='1×';
+    for(const button of ['#speed','#close-up'])$(button).setAttribute('aria-pressed','false');
+    accumulator=0;
+    pauseForSelection(false);
+    draw();
+    last=performance.now();
+  });
+  function setup(){
+    if(menu.open)pause(false);
+    pauseForSelection(true);
+    showLineup(game.character);
+  }
+  for(const button of ['#menu-setup','#setup','#reselect'])$(button).onclick=setup;
+  $('#skip').onclick=()=>game.match?.skip();
+  $('#rematch').onclick=()=>{game.reset();draw();};
+  $('#pickup').onclick = () => { if (!paused) game.interact(game); };
+  $('#smash').onclick = () => { if (!paused) game.interact(game, true); };
+  $('#join').onclick = () => { game.setLocal(!game.local); draw(); };
   $('#reset').onclick = () => { game.reset(); draw(); };
   $('#pause').onclick = () => pause(true);
   $('#resume').onclick = () => pause(false);
@@ -168,27 +224,52 @@ function start(game, view) {
   document.addEventListener('click', e => {
     if (e.detail > 0) e.target.closest('button')?.blur();
   });
-  const commands = { KeyR: '#reset', KeyF: '#full', KeyZ: '#speed', KeyX: '#close-up', KeyM: '#sound', KeyV: '#rig-toggle', Escape: '#pause' };
+  const commands = { KeyC: '#pickup', KeyQ: '#smash', Enter: '#join', KeyR: '#reset', KeyF: '#full', KeyZ: '#speed', KeyX: '#close-up', KeyM: '#sound', KeyV: '#rig-toggle', Escape: '#pause' };
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.altKey || e.ctrlKey) return;
     const code = e.code;
-    if (!menu.open && !moveList.open && handleRosterKey(e)) return;
+    if ($('#lineup').open) return;
+    if (!game.match && !menu.open && !moveList.open && handleRosterKey(e)) return;
     if ($('#roster').open) return;
-    if (code === 'KeyT' && !menu.open) {
+    if (!game.match && code === 'KeyT' && !menu.open) {
       if (!e.repeat) showMoves(!moveList.open);
       return;
     }
     if (moveList.open && moves[bindings[code]]?.group && !e.repeat) showMoves(false);
     if (paused) return;
+    if (code === 'Enter' && e.target.closest('button')) return;
+    if (game.local && arrows[code]) {
+      e.preventDefault();
+      game.rival.keys.add(code);
+      return;
+    }
     if (bindings[code] || arrows[code] || commands[code] || code === 'KeyB') e.preventDefault();
     if (e.repeat) return;
-    if (code === 'KeyB') inspector.impact();
+    if (game.match) {
+      const moves1=['KeyJ','KeyK','KeyL'],moves2=['Comma','Period','KeyP'];
+      if(code==='Space'){e.preventDefault();game.match.skip();return;}
+      if(code==='Enter')return;
+      if(code==='KeyE')return game.equip(game);
+      if(code==='KeyU')return game.faction(game);
+      if(moves1.includes(code))return game.attack(game,moves1.indexOf(code));
+      if(game.local && code==='Quote')return game.equip(game.rival);
+      if(game.local && code==='KeyO')return game.faction(game.rival);
+      if(game.local && moves2.includes(code))return game.attack(game.rival,moves2.indexOf(code));
+      if(bindings[code]||['KeyV','KeyZ','KeyB'].includes(code))return;
+    }
+    if (code==='KeyH') {
+      debug=!debug; draw();
+    } else if (game.local && ['Slash', 'Semicolon', 'Period', 'Comma'].includes(code)) {
+      e.preventDefault();
+      if (code === 'Slash' || code === 'Semicolon') game.interact(game.rival, code === 'Semicolon');
+      else game.rival.trigger(code === 'Comma' ? 'punch' : 'kick');
+    } else if (code === 'KeyB') inspector.impact();
     else if (commands[code]) $(commands[code]).click();
     else if (bindings[code]) game.trigger(bindings[code]);
     else if (arrows[code] || movementKeys.has(code)) game.keys.add(code);
   });
-  window.addEventListener('keyup', e => game.keys.delete(e.code));
-  window.addEventListener('blur', () => game.keys.clear());
+  window.addEventListener('keyup', e => { game.keys.delete(e.code); game.rival.keys.delete(e.code); });
+  window.addEventListener('blur', () => { clearKeys(); if(!paused)pause(true); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && !paused) pause(true);
   });
@@ -203,6 +284,17 @@ function start(game, view) {
   }
   const snapshot = () => ({
     coordinates: 'Metres from spawn, +x down-right, +z down-left, y up. Screen coordinates in rooftop artwork pixels.',
+    room: game.room, reveal: game.reveal, debug,
+    round: game.match && { phase:game.match.phase,time:game.match.time,score:game.match.score,incident:game.match.incident?.name },
+    fighters:game.fighters.map(f=>({id:f.id,character:f.character.id,team:f.team,room:f.room,hp:f.hp,mode:f.mode,screen:project(f.pos),respawn:f.respawn,protection:f.protection})),
+
+    camera: view.framing(),
+
+    local: game.local,
+    held: game.held?.kind ?? null,
+    rival: { character: game.rival.character.id, screen: project(game.rival.pos), mode: game.rival.mode,
+      hits: game.rival.hits, held: game.rival.held?.kind ?? null, ragdoll: game.rival.ragdoll },
+    props: game.props.map(item => ({ id:item.id, kind: item.kind, owner:item.owner?.id, state: item.state, screen: item.state==="equipped"?null:project(item) })),
     character: game.character.id,
     characterName: game.character.name,
     team: game.character.team,
@@ -231,6 +323,7 @@ function start(game, view) {
   });
   window.__versus = {
     getState: snapshot,
+    stats:()=>({...view.actorStats(),textureMiB:view.textureMiB(),calls:view.renderer.info.render.calls,...view.renderer.info.memory,bodies:game.fighters.reduce((n,f)=>n+f.world.bodies.len(),0)}),
     project: (x, y, z) => project({ x, y, z }),
     triggerImpact: impulse => { game.triggerImpact(impulse); draw(); },
   };
@@ -239,6 +332,7 @@ function start(game, view) {
   const manual = new URLSearchParams(location.search).has('manual');
   draw();
   $('#loading').remove();
+  setup();
   view.renderer.setAnimationLoop(now => {
     const delta = Math.min(Math.max((now - last) / 1000, 0), 0.1);
     last = now;

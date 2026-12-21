@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { roofPapers } from './roof-papers.js';
 import fragmentShader from './rooftop.frag?raw';
-import arenaUrl from '../concept/RooftopArena.png';
+import arenaUrl from '../concept/demo/RooftopArena.png';
 import floorUrl from './rooftop-floor.png';
 
 export const roofSize = new THREE.Vector2(1660, 948);
@@ -42,7 +42,7 @@ export async function rooftop(scene) {
   let lastTime = 0;
 
   return (game, windup, camera) => {
-    const reduced = motion.matches;
+    const reduced = game.reduced ?? motion.matches;
     const time = reduced ? 0 : game.time;
     const breeze = .65 * Math.sin(time * 1.63) + .35 * Math.sin(time * 2.81 + .7);
     const storm = weather(time);

@@ -48,7 +48,8 @@ export class Humanoid3D {
     this.bones = this.rig.bones;
 
     const { look } = profile;
-    const { width = 1, waist = 1, legs = 1, arms = 1 } = look || {};
+    // Narrow the worker's cloth silhouette without shortening the IK chains.
+    const { width, waist, legs, arms } = look ?? { width: .96, waist: .91, legs: .92, arms: .92 };
     const pal = {
       skin: '#ebb182',
       skinShadow: '#b0694b',
@@ -71,8 +72,8 @@ export class Humanoid3D {
       ...(profile.palette || {}),
     };
 
-    const outBody = createInkOutlineMaterial(.0105, pal.ink);
-    const outFine = createInkOutlineMaterial(.0048, pal.ink);
+    const outBody = createInkOutlineMaterial(look ? .0105 : .009, pal.ink);
+    const outFine = createInkOutlineMaterial(look ? .0048 : .004, pal.ink);
 
     const matSkin = createSlamDunkMaterial({ color: pal.skin, shadowColor: pal.skinShadow, deepShadowColor: pal.skinDeep, inkColor: pal.ink });
     const matShirt = createSlamDunkMaterial({ color: pal.shirt, shadowColor: pal.shirtShadow, deepShadowColor: pal.shirtDeep, inkColor: pal.ink, hatchStrength: 0.78 });
@@ -205,7 +206,16 @@ export class Humanoid3D {
 
     const knot = createOutlinedMesh(new THREE.CylinderGeometry(0.036, 0.02, 0.047, 6), matTie, outFine);
     knot.position.set(0, 0.426, 0.163);
+    this.knot = knot;
     shirt.add(knot);
+    if (profile.id === 'intern') {
+      this.pack = createOutlinedMesh(new THREE.BoxGeometry(.31,.39,.17), matBelt, outFine);
+      this.pack.position.set(0,.245,-.202);
+      const pocket = createOutlinedMesh(new THREE.BoxGeometry(.25,.16,.066), matStitch, outFine);
+      pocket.position.set(0,-.07,-.093);
+      this.pack.add(pocket);
+      shirt.add(this.pack);
+    }
     this.tieUpper = new THREE.Group();
     this.tieUpper.position.set(0, 0.407, 0.163);
     const tieMid = createOutlinedMesh(panel([
@@ -314,7 +324,7 @@ export class Humanoid3D {
       }
 
       const hand = buildHand(side, pal, { skin: matSkin, fine: outFine, ink: outBody });
-      hand.fist.scale.multiplyScalar(1.13 * Math.sqrt(arms));
+      hand.fist.scale.multiplyScalar(look ? 1.13 * Math.sqrt(arms) : 1.14);
       hand.palm.scale.multiplyScalar(Math.sqrt(arms));
       hand.relaxed.scale.multiplyScalar(Math.sqrt(arms));
       wrist.add(hand.root);
@@ -350,17 +360,17 @@ export class Humanoid3D {
         }
         if (row !== 8) p.z += .007 * Math.cos(4 * a + row * .22);
       });
-      if (look) {
+      {
         thighGeo.scale(legs, 1, legs);
         shinGeo.scale(legs, 1, legs);
         const p = shinGeo.attributes.position;
         for (let i = 0; i < p.count; i++) {
           const taper = 1 - smooth(p.getY(i), -shinLen, -.085);
-          const k = 1 + taper * (look.wideHem ? .46 : look.cargo ? .12 : -.11);
+          const k = 1 + taper * (look?.wideHem ? .46 : look?.cargo ? .12 : -.11);
           p.setXYZ(i, p.getX(i)*k, p.getY(i), p.getZ(i)*k);
         }
         shinGeo.computeVertexNormals();
-        dressLeg(this.rig, side, look, trim);
+        if (look) dressLeg(this.rig, side, look, trim);
       }
       if (side === 'left') {
         for (const { attributes: { uv } } of [thighGeo, shinGeo]) {
@@ -411,6 +421,13 @@ export class Humanoid3D {
         lace.position.set(0, .047 - .014 * i, .071 + i * .016);
         lace.rotation.set(.63, i % 2 ? .19 : -.19, 0);
         if (!look || look.boots || look.sneakers || look.pinstripe) footGroup.add(lace);
+      }
+      if (profile.id === 'hr' && side === 'right') {
+        this.footwear = footGroup.children.filter(node=>!node.isBone);
+        this.sock = createOutlinedMesh(new THREE.SphereGeometry(.064,10,8), matBelt, outFine);
+        this.sock.scale.z=2; this.sock.position.set(0,-.015,.056);
+        this.sock.visible=false;
+        footGroup.add(this.sock);
       }
     }
 

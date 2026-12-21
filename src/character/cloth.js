@@ -102,6 +102,10 @@ export function paintedTexture(part, palette, pattern) {
       c.restore();
     }
   } else if (part === 'shirt') {
+    // Broken shoulder highlights stay readable from the reverse angles.
+    paint(shade, 'M0 20L12 38 5 30 10 53 0 39Z M100 12L88 39 96 31 92 47 100 37Z', .65);
+    brush(glint, .82, 1, 16, 12, 32, 3.6);
+    brush(glint, .78, 99, 9, 90, 29, 3.1);
     // A taut yoke and an open pleat on the back.
     paint(shade, 'M0 1H23L16 9 20 19 6 15 10 28 4 22 5 54 0 41ZM100 1H78L83 14 96 18 93 40 98 33 100 41Z');
     paint(deep, 'M0 17L4 21 5 46 2 39ZM100 17L96 21 94 43 97 37Z', 0.75);

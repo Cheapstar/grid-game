@@ -54,12 +54,15 @@ function drawFace(canvas, expression, blink, palette, look) {
     shape('M59 151l-5 8 M64 152l-5 8 M69 152l-5 8', null, 1, skinDeep);
     // Tapered brush brows sit above the glasses.
     c.save();
-    c.translate(0, -7);
+    c.translate(0, look ? -7 : tense ? -3 : side > 0 ? -11 : -6);
     shape(nervous ? 'M53 105Q79 96 112 75L117 88Q86 107 53 105Z' : tense
       ? 'M50 85L74 81 118 109 116 117 103 114 73 91Z'
       : 'M48 92L72 83 114 102 119 111 107 109 74 94 79 97Z', ink);
     shape('M113 95L121 106 M93 107L79 104', null, 1.6, skinDeep);
     c.restore();
+    if (!look && tense) {
+      shape('M99 90L118 103 111 93Z M56 133L39 145 51 141Z', skinDeep);
+    }
     if (blink) {
       shape('M62 116Q87 130 112 119 Q89 138 62 116', ink);
     } else {
@@ -77,7 +80,7 @@ function drawFace(canvas, expression, blink, palette, look) {
       shape('M85 123 Q93 130 101 123 Q93 138 85 123Z', '#a65b36');
       c.fillStyle = '#fffcec';
       c.beginPath();
-      c.arc(89,119,2.7,0,Math.PI*2);
+      c.arc(89,119,look ? 2.7 : 4.2,0,Math.PI*2);
       c.fill();
       c.restore();
       shape('M56 108 Q80 102 113 117 L113 122 Q78 111 67 113 L72 126 66 121Z', ink);

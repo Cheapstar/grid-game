@@ -1,6 +1,6 @@
 import { roster } from './characters/index.js';
 
-function showPortrait(target, { sheet, x, y, size }) {
+export function showPortrait(target, { sheet, x, y, size }) {
   target.style.backgroundImage = 'url("' + sheet + '")';
   target.style.backgroundSize = (1536 / size * 100) + '% auto';
   target.style.backgroundPosition = (x / (1536 - size) * 100) + '% ' + (y / (1024 - size) * 100) + '%';
@@ -63,7 +63,7 @@ export function rosterMenu(initial, onPause, onSelect) {
   open.onclick = () => toggle(true);
   document.querySelector('#close-roster').onclick = () => toggle(false);
   dialog.oncancel = e => { e.preventDefault(); toggle(false); };
-  return e => {
+  const handle = e => {
     if (dialog.open && e.code === 'Escape') {
       toggle(false);
     } else if (e.code === 'Backquote') {
@@ -78,4 +78,6 @@ export function rosterMenu(initial, onPause, onSelect) {
     e.preventDefault();
     return true;
   };
+  handle.sync = fighter => { current = fighter; highlight(); };
+  return handle;
 }

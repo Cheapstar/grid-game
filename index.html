@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071014">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='tomato' d='M1 3h8l3 18L23 3h9L14 30H7z'/%3E%3C/svg%3E">
-  <title>VERSUS — After Hours</title>
+  <title>CLOCK OUT / After Hours</title>
 </head>
 <body>
   <main id="app">
@@ -27,8 +27,8 @@
           <span>After Hours</span>
         </h1>
         <div class="location">
-          <strong>Rooftop Arena</strong>
-          <span><i></i>Free training</span>
+          <strong id="location">Rooftop Arena</strong>
+          <span><i></i><span id="match">Free training</span></span>
         </div>
         <button id="open-roster" aria-haspopup="dialog" aria-controls="roster" aria-keyshortcuts="`" title="Choose fighter (`)">
           <span class="portrait" aria-hidden="true"></span>
@@ -62,6 +62,13 @@
         <button id="test-impact" aria-keyshortcuts="B">Test impact <kbd>B</kbd></button>
       </aside>
     </header>
+    <nav class="interactions" aria-label="Arena actions">
+      <button id="setup">Match setup ↗</button>
+      <button id="pickup"><kbd>C</kbd><span>Grab</span></button>
+      <button id="smash"><kbd>Q</kbd>Smash</button>
+      <button id="join" aria-pressed="false"><kbd>Enter</kbd><span>Join P2</span></button>
+      <small id="p2-help" hidden>Arrows · , Punch · . Kick · / Grab or throw · ; Smash</small>
+    </nav>
     <section class="dock" aria-label="Training controls">
       <div id="feedback" role="status"></div>
       <div class="group movement">
@@ -99,7 +106,12 @@
     <dialog id="menu" aria-labelledby="menu-title">
       <div class="menu-body">
         <div class="pause-head"><h2 id="menu-title">Paused</h2><button id="resume">Resume <kbd>Esc</kbd></button></div>
+        <p>Walk through either lit opening along the glass wall. P1 uses J, K, L for personal moves, E to take off gear and U for the faction ability. P2 uses comma, period, P, apostrophe and O. Training keeps the full move list. Press H in training to see the floor plan.</p>
+        <p>Press C near a mug, laptop or plant to grab it. C again throws it at your opponent. Q smashes a nearby or held item.</p>
+        <p>Enter toggles local play. P2 uses arrows, right Shift to run, comma to punch, period to kick, slash to grab or throw and semicolon to smash.</p>
         <p>Stand beside the red bag to land a strike. Tap J twice for a straight punch and a left hook. Tap K twice for a high kick and a spinning hook kick. Both specials recharge when the five bars above the fighter refill.</p>
+        <button id="menu-setup">Match setup</button>
+        <label><input type="checkbox" id="reduce"> Reduced motion</label>
         <div class="shortcuts">
           <span><kbd>`</kbd> Fighter roster</span><span><kbd>[</kbd> <kbd>]</kbd> Switch fighter</span>
           <span><kbd>T</kbd> Move list</span><span><kbd>G</kbd> Trip &amp; slip</span>
@@ -111,13 +123,45 @@
         </div>
         <details id="reference">
           <summary>Original artwork</summary>
-          <img loading="lazy" src="./concept/CharacterArt.png" alt="Office worker character and animation studies">
-          <img loading="lazy" src="./concept/RooftopArena.png" alt="Rooftop Arena artwork">
+          <img loading="lazy" src="./concept/demo/CharacterArt.png" alt="Office worker character and animation studies">
+          <img loading="lazy" src="./concept/demo/RooftopArena.png" alt="Rooftop Arena artwork">
         </details>
+      </div>
+    </dialog>
+    <div id="scoreboard" hidden>
+      <div>◆ Employees <b id="left-score"></b></div>
+      <strong id="timer"></strong>
+      <div><b id="right-score"></b> Management ▲</div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <div id="kits" hidden></div>
+    <section id="curtain" hidden aria-live="polite">
+      <small></small><h2></h2><p></p>
+      <button id="skip">Skip <kbd>Space</kbd></button>
+      <button id="rematch">Rematch <kbd>R</kbd></button>
+      <button id="reselect">Match setup</button>
+    </section>
+    <dialog id="lineup" aria-label="Match setup">
+      <div class="lineup-body">
+        <div class="shift-heading"><div><small>After hours &nbsp; / &nbsp; Head office</small>
+          <h2>CLOCK <em>OUT</em></h2></div>
+          <div class="switch"><button id="solo">Solo</button><button id="local">Local versus</button></div>
+        </div>
+        <div class="settings">
+          <div class="switch"><button data-size="1">1v1</button><button data-size="2">2v2</button><button data-size="3">3v3</button></div>
+          <span id="goal"></span>
+          <label><input id="incidents" type="checkbox" checked> Corporate incidents</label>
+        </div>
+        <div id="lineup-choices"></div>
+        <div class="lineup-footer">
+          <button id="training">Free training</button>
+          <button id="swap-side">⇄ Swap sides</button>
+          <button id="start-round">Clock in &nbsp; ↗</button>
+        </div>
       </div>
     </dialog>
     <div id="loading" role="status">Loading Rooftop Arena</div>
   </main>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/entry.js"></script>
 </body>
 </html>

@@ -1,49 +1,16 @@
 import { workerCharacter } from './worker/index.js';
-import { createRigProfile } from '../character/rig.js';
+import { createProfile, stance, movesFrom } from '#clips';
 
 // The portrait crops are square regions in the original 1536 x 1024 sheets.
 // The two management filenames are numbered in reverse on the artwork.
-const e1 = new URL('../../concept/Employees01.png', import.meta.url).href;
-const e2 = new URL('../../concept/Employees02.png', import.meta.url).href;
-const m3 = new URL('../../concept/Management02.png', import.meta.url).href;
-const m4 = new URL('../../concept/Management01.png', import.meta.url).href;
+const e1 = new URL('../../concept/demo/Employees01.png', import.meta.url).href;
+const e2 = new URL('../../concept/demo/Employees02.png', import.meta.url).href;
+const m3 = new URL('../../concept/demo/Management02.png', import.meta.url).href;
+const m4 = new URL('../../concept/demo/Management01.png', import.meta.url).href;
 const employees = 'Employees', management = 'Management';
 const portrait = (sheet, x, y, size) => ({ sheet, x, y, size });
 
 export const developer = { ...workerCharacter, team: employees, portrait: portrait(e1, 274, 167, 212) };
-
-// Wrist targets are relative to the facing direction. The same two-bone
-// solver that supports the palm on the floor positions the idle hands.
-function stance(height, spread, yaw, lean, left, right, open = '') {
-  return {
-    ...workerCharacter.clips.guard,
-    pelvisPos: [0, height, 0], pelvisRot: [3, yaw, 0], spineRot: [lean, -7, -3],
-    headRot: [-lean - 6, -yaw - 22, 2],
-    leftFootTarget: [.115, .08, spread], rightFootTarget: [-.125, .08, -spread],
-    leftFootRot: [0, 4, 0], rightFootRot: [0, -66, 0],
-    leftKneePole: [.38, .05, 1], rightKneePole: [-1, .05, .24],
-    leftElbowPole: [.52, -1, -.36], rightElbowPole: [-.64, -1, -.43],
-    leftPalmTarget: left, leftPalmPlant: 1, rightPalmTarget: right, rightPalmPlant: 1,
-    leftHandOpen: open.includes('L'), rightHandOpen: open.includes('R'),
-  };
-}
-
-function movesFrom(guard) {
-  const clips = { ...workerCharacter.clips, guard };
-  for (const [name, keys] of Object.entries(clips)) {
-    if (!Array.isArray(keys)) continue;
-    clips[name] = keys.map(([t, pose]) => {
-      if (t !== 0 && t !== 1) return [t, pose];
-      // Keep the final revolution of a spin when substituting the guard.
-      const end = { ...guard };
-      for (const key of ['pelvisRot', 'leftFootRot', 'rightFootRot']) {
-        end[key] = guard[key].map((v, i) => v + 360 * Math.round((pose[key][i] - v) / 360));
-      }
-      return [t, end];
-    });
-  }
-  return clips;
-}
 
 function shades(base, dark = .68) {
   const rgb = base.match(/[a-f\d]{2}/gi).map(v => parseInt(v, 16));
@@ -52,7 +19,7 @@ function shades(base, dark = .68) {
 
 function fighter(id, name, photo, guard, { walk, ...look }) {
   const { skin, shirt, pants, hair, shoe, tie = '#7d2931', width, hips } = look;
-  const profile = createRigProfile({
+  const profile = createProfile({
     id, name, moves: workerCharacter.moves, movement: walk,
     dimensions: { ...workerCharacter.profile.dimensions, shoulderHalfSpan: .182 * width, hipOffsetX: hips },
     palette: {

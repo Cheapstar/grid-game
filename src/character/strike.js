@@ -5,12 +5,16 @@ import { rotateVec } from './rig.js';
 export function strikePoint(move, pose) {
   const { strikeHand, strikeFoot, heelFirst } = move;
   const j = pose.joints;
+  if (move.body) {
+    const p = j[move.body];
+    return { ...p, z: p.z + .16 };
+  }
   if (strikeHand) {
     const wrist = j[strikeHand + 'Wrist'];
     const knuckle = rotateVec(pose.orientations[strikeHand + 'Forearm'], {
       x: 0, y: -0.096 * pose[strikeHand + 'HandScale'], z: 0,
     });
-    return { x: wrist.x + knuckle.x, y: wrist.y + knuckle.y, z: wrist.z + knuckle.z };
+    return { x: wrist.x + knuckle.x, y: wrist.y + knuckle.y, z: wrist.z + knuckle.z + (move.reach ?? 0) };
   }
   if (strikeFoot) {
     const heel = j[strikeFoot + 'Ankle'];

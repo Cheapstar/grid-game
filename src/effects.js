@@ -14,18 +14,6 @@ export function ellipse(c, x, y, w, h, color, lineWidth) {
   }
 }
 
-function polygon(c, count, outer, inner, fill, variance = 0) {
-  c.beginPath();
-  for (let i = 0; i < count * 2; i++) {
-    const a = i / count * Math.PI;
-    const r = (i % 2 ? inner : outer) * (1 + variance * Math.sin(i * 121.7));
-    c.lineTo(Math.cos(a)*r,Math.sin(a)*r);
-  }
-  c.closePath();
-  c.fillStyle = fill;
-  c.fill();
-}
-
 // Project the pose along the overhead light onto the wet ground. Stroke
 // overlapping limbs opaquely in one path so joints don't darken twice.
 export function castShadow(c, joints, projectFloor, scale, opacity) {
@@ -61,25 +49,6 @@ export function castShadow(c, joints, projectFloor, scale, opacity) {
   c.globalAlpha = opacity * .81;
   c.fill();
   c.restore();
-}
-
-// The stars follow the fallen worker's head and disappear as he sits up.
-export function dizzyStars(c, t) {
-  const u = (t - .49) / .27;
-  c.globalAlpha = clamp(u * 8) * clamp((1 - u) * 5);
-  c.strokeStyle = '#ffd26a';
-  c.lineWidth = 1.1;
-  c.beginPath();
-  c.ellipse(0, 0, 19, 5, -.14, u * tau, u * tau + 4.6);
-  c.stroke();
-  for (let i = 0; i < 3; i++) {
-    const a = tau * (u + i / 3);
-    c.save();
-    c.translate(19 * Math.cos(a), 6 * Math.sin(a) - 3 * Math.cos(a));
-    c.rotate(a * 2);
-    polygon(c, 5, 5.4, 2.4, '#ffda61');
-    c.restore();
-  }
 }
 
 export function marker(c, game, scale, showRig) {
@@ -181,34 +150,42 @@ export function burst(c, game) {
   c.save();
   c.scale(impactDir,1);
   if (stamp) c.scale(1.4,.52);
-  if (t < .3) {
-    c.save();
-    c.globalAlpha = clamp(1-t*4);
-    const r = (.74 + t * 2.5) * power * (game.strikeContact ? 0.65 : 1);
-    c.scale(r,r*.94);
-    c.rotate(.13);
-    polygon(c, 13, 64, 18, '#ed3919',.51);
-    polygon(c, 13, 54, 13, stamp?'#fa3930':'#ffbe32',.52);
-    polygon(c, 8, 38, 10, '#fff8c7',.53);
-    c.restore();
+  // A short pressure arc at the knuckles, then parallel cuts carried
+  // through the target. Hit stop holds the first, high-contrast frame.
+  const u = clamp(t / .22);
+  const scale = Math.min(1.35,.68 + .25 * power);
+  c.scale(scale,scale);
+  c.rotate(-.14);
+  c.globalAlpha = 1-u*u;
+  const travel = 1-(1-u)**3;
+  const cut = (x,y,width,rise,thickness,color) => {
+    c.beginPath();
+    c.moveTo(x,y);
+    c.lineTo(x+width*.32,y+rise*.32-thickness);
+    c.lineTo(x+width,y+rise);
+    c.lineTo(x+width*.24,y+rise*.24+thickness*.55);
+    c.fillStyle=color;
+    c.fill();
+  };
+  for (const [y,length,slope,w] of [[-21,52,-9,1],[-11,91,-5,2],[0,126,0,4],[9,82,5,1.6],[17,46,9,1]]) {
+    const x = -length*.42 + travel*length*.88;
+    const h = y*(1+u*.7);
+    const span = length*(1-u*.6);
+    cut(x,h,span,slope,w+1.6,'#150f24');
+    cut(x+2,h,span,slope,w,y===0?'#fffde6':'#ff9141');
   }
-  for (let i = 0; i < 22; i++) {
-    if (t === 0) break;
-    c.save();
-    const angle = i * 2.4;
-    const dist = Math.pow(t,.65) * (82+66*Math.sin(83*i)) * power;
-    c.translate(Math.cos(angle)*dist,Math.sin(angle)*dist + t*t*83-26*t);
-    c.rotate(angle + (i%3 ? 0 : t*7));
-    c.scale(hit,hit);
-    if (i%3 === 0) {
-      polygon(c, 5, 10, 4.6, '#431e13');
-      polygon(c, 5, 8, 3.6, '#ffcd36');
-    } else {
-      ellipse(c,0,0,3+i%7,1.7,i%2 ? '#fff4b1' : '#ff7831');
-    }
-    c.restore();
+  c.translate(travel*30,0);
+  c.scale(1,1+u*.65);
+  for(const [width,color] of [[18,'#160f24'],[14,'#ff5829'],[9,'#fffde6']]){
+    c.beginPath();
+    c.moveTo(-9,-38);
+    c.quadraticCurveTo(width*2,-4,-16,38);
+    c.quadraticCurveTo(width,-5,-9,-38);
+    c.fillStyle=color;
+    c.fill();
   }
   c.restore();
+  if (!stamp) return;
   if (t < .035 || t > .92) return;
   c.translate(impactDir * (69 + t*35), -68 - 68*t);
   c.rotate(-.14 * impactDir);
@@ -218,26 +195,14 @@ export function burst(c, game) {
   c.font = 'italic 800 43px "Barlow Condensed", sans-serif';
   c.lineJoin = 'round';
   c.textAlign = 'center';
-  if (stamp) {
-    c.translate(0,-61);
-    c.fillStyle = '#e02d18';
-    c.fillRect(-80,-40,160,53);
-    c.strokeStyle = '#ffedd6';
-    c.lineWidth = 2;
-    c.strokeRect(-76,-36,152,45);
-    c.fillStyle = '#fff3db';
-    c.fillText('DENIED!',0,1);
-    return;
-  }
-  const text = power > 1.5 ? 'OVERTIME!' : power > 1 ? 'WHAM!' : 'POW!';
-  c.strokeStyle = '#180e15';
-  c.lineWidth = 9;
-  c.strokeText(text,0,4);
-  c.strokeText(text,0,0);
-  c.fillStyle = '#e73921';
-  c.fillText(text,0,4);
-  c.fillStyle = '#ffedaf';
-  c.fillText(text,0,0);
+  c.translate(0,-61);
+  c.fillStyle = '#e02d18';
+  c.fillRect(-80,-40,160,53);
+  c.strokeStyle = '#ffedd6';
+  c.lineWidth = 2;
+  c.strokeRect(-76,-36,152,45);
+  c.fillStyle = '#fff3db';
+  c.fillText('DENIED!',0,1);
 }
 
 function page(c, n) {

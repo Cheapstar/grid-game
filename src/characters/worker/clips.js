@@ -493,7 +493,44 @@ const stampImpact = {
   tiePitch: 24,
 };
 
+// Keep both shoes planted. The same low wrist position is the pickup
+// contact and the bottom of the overhead smash.
+const reachDown = {
+  ...guard, pelvisPos: [0, .46, .09], pelvisRot: [15, -14, 0],
+  spineRot: [46, 17, -8], headRot: [-27, 0, 5],
+  rightPalmTarget: [-.09, .13, .57], rightPalmPlant: 1, rightHandOpen: true,
+  rightElbowPole: [-.8, .5, -.15], leftUpperArmRot: [35, 0, 48], leftElbowBend: 20,
+  tiePitch: 57, tieRoll: 21,
+};
+const windup = {
+  ...guard, pelvisPos: [-.03, .71, -.09], pelvisRot: [-6, -52, 0],
+  spineRot: [-7, -21, -8], headRot: [8, 56, 4],
+  rightPalmPlant: 1, rightPalmTarget: [-.22, 1.5, -.48], rightElbowPole: [-1, 1.2, -.35],
+  leftPalmPlant: 1, leftPalmTarget: [.21, 1.29, .68], leftHandOpen: true,
+  tiePitch: 18, tieRoll: -25,
+};
+const overhead = {
+  ...windup, pelvisPos: [0, .82, -.05], pelvisRot: [-5, -16, 0],
+  spineRot: [-12, 6, 4], headRot: [18, 8, 0],
+  rightPalmTarget: [-.08, 1.83, -.16], leftPalmTarget: [.08, 1.83, -.16],
+  leftElbowPole: [.8, 1.35, 0], tiePitch: 6,
+};
+const slam = {
+  ...reachDown, leftPalmTarget: [.1, .14, .58], leftPalmPlant: 1,
+  leftElbowPole: [.85, .5, -.16], rightHandOpen: false, tiePitch: 84,
+};
 export const workerClips = {
+  grab: [[0, guard], [.46, reachDown], [.55, { ...reachDown, rightHandOpen: false }],
+    [.82, { ...guard, rightPalmPlant: 1, rightPalmTarget: [-.22, 1.14, .33] }], [1, guard]],
+  toss: [[0, guard], [.29, windup], [.37, { ...windup, pelvisRot: [2, -8, 2],
+    rightPalmTarget: [-.3, 1.62, -.15] }],
+    [.48, { ...punchStrike, rightHandOpen: true, rightPalmPlant: 1, rightPalmTarget: [-.08, 1.42, .95] }],
+    [.62, { ...punchFollow, spineRot: [39, 42, -15], rightHandOpen: true,
+      rightPalmTarget: [.23, .68, .69], rightPalmPlant: 1, tiePitch: 58 }],
+    [.8, punchRecoil], [1, guard]],
+  smash: [[0, guard], [.26, overhead], [.37, { ...overhead, spineRot: [-18, 0, 4] }],
+    [.53, slam], [.61, slam], [.77, { ...slam, pelvisPos: [0, .58, .08], spineRot: [27, 10, -3],
+      rightPalmTarget: [-.25, .59, .49], leftPalmTarget: [.23, .56, .52], tiePitch: 26 }], [1, guard]],
   ...techniqueClips({ guard, punchDrive, punchStrike, punchRecoil, kickLoad, kickChamber, kickRecoil, turnIn, turnChamber, hook }),
   guard,
   crouch,

@@ -8,9 +8,12 @@ const animator = new CharacterAnimator(profile, clips);
 const pose = (action, t) => animator.evaluateNominal({ action, t });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const guard = pose('idle', 0).joints;
-assert.equal(new Set(Object.values(moves).map(m => m.key)).size, Object.keys(moves).length);
+const shortcuts = Object.values(moves).filter(m => !m.contextual).map(m => m.key);
+assert.ok(shortcuts.every(Boolean));
+assert.equal(new Set(shortcuts).size, shortcuts.length);
 
 for (const [action, move] of Object.entries(moves)) {
+  if (move.contextual) assert.ok(clips[action].some(([t]) => t === move.eventAt), action + ' keyed interaction');
   if (!move.group) continue;
   const clip = clips[action];
   assert.ok(clip?.length >= 5, action + ' has an authored sequence');

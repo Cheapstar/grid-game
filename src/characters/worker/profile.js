@@ -1,4 +1,4 @@
-import { createRigProfile } from '../../character/rig.js';
+import { createProfile } from '#clips';
 
 // Times for planting, contact and flight are fractions of the authored clip.
 function technique(group, key, label, duration, contact, limb, options = {}) {
@@ -13,6 +13,9 @@ function technique(group, key, label, duration, contact, limb, options = {}) {
 const punches = 'Punches', kicks = 'Ground kicks', turns = 'Rotating kicks', aerial = 'Aerial kicks';
 
 export const workerMoves = {
+  grab: { contextual: true, duration: .62, eventAt: .46 },
+  toss: { contextual: true, duration: .67, eventAt: .48 },
+  smash: { contextual: true, duration: .84, eventAt: .53 },
   punch: {
     key: 'KeyJ', label: 'Punch', duration: 0.50, contact: 0.34, power: 1,
     plant: 0.23, strikeHand: 'right', stop: 0.05,
@@ -44,7 +47,7 @@ export const workerMoves = {
   slip: { group: 'Mishaps', key: 'KeyG', label: 'Trip & slip', duration: 1.66, flight: [.25, .50], low: true },
 };
 
-export const workerProfile = createRigProfile({
+export const workerProfile = createProfile({
   id: 'worker',
   name: 'Software Developer',
   moves: workerMoves,

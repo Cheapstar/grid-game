@@ -2,7 +2,37 @@
 
 The starting checkout has extensive uncommitted work including the user's artwork and the previous art pass. Preserve it. The user runs the game locally and does not want previews.
 
-## Implemented
+## 2026-12-22 · Clock Out 1v1
+
+[Scope](concept/Clock-Out-1v1.md) · [Local tests and operator commands](README.md#clock-out-1v1) · [Roadmap](concept/Clock-Out-Plan-Art/Plan.md)
+
+**A · Baseline** · Inspected the staged and unstaged local gameplay, existing sprite separation, instructions, README and prior checkpoint. Retained the office, rooftop, training, full local roster and source artwork. Added the missing Anchor, chain and service layers in this checkout. Pinned Anchor 1.2.2, MagicBlock SDK 0.20.2 on both sides, web3.js 1.98.4, SPL Token 0.4.15, wtransport 0.7.2 and LiteSVM 0.3.3. Read-only RPC checks identified devnet genesis `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG` and US ER validator `MUS3hc9TCw4cGC12vHNoYcCGzJG1txjgQLZWVoeNHNd`. The [event form](https://build.magicblock.app/?stage=blitz) and [listing](https://luma.com/9psgd8hp) were reviewed. Confirm live availability, cutoff and eligibility separately.
+
+**B · Local compiled program** · `npm run test:escrow` passed with disposable identities, actual SBF v0, Anchor initialization, classic SPL checked transfers and referee reports. The installed VM rejected the compiler's default v3 bytecode. Fixtures emulate the two delegation flags and Magic executable. The local test never executes a MagicBlock CPI. Checked 100/100 → 90/90 plus 20 in escrow → 110/90 or 90/110, restoration to 100/100, unsolicited dust, self/third join, expired join, serialized cancel/join orderings, forged referee and skipped/repeated reports, wrong accounts and result, premature/duplicate settlement, missing ATA and recreation, repeat refunds and timeout with a missing then late Duel. Simulated a lost response after payment, reopened SQLite, and observed one submission. The competing instructions were executed serially in the VM.
+
+**C–F · Integrated locally, live acceptance pending** · The wallet lobby, history, receipt verifier, faucet, operator rehearsals, browser controls, transport, authoritative simulation and outbox are implemented. The Rust service runs shared Rapier and chain logic in a child Node process. The trusted referee supplies tick timing. `npm run test:duel` passed for challenges, replay prevention, reconnect, mug ownership and throw, KO freeze, forfeit, void, overtime, SQLite and receipt filtering with synthetic RPC data. Rust loopback WebSocket and WebTransport tests passed, including origin rejection, stream fragmentation and bidirectional datagrams. User requested separate deployment. No deployed program, mint, escrow, duel or transaction identifiers exist for this run. No devnet writes, funding, public hosting or submission.
+
+**G · Validation** · Workspace check, Rust format check, production and live-reference Vite builds, working-tree diff check and separate unit, physics, motion and sprite groups passed. The staged diff still reports a pre-existing blank line at the end of Plan.md. The index was left unchanged. Vite warns about the large rendering chunk. Node reports experimental SQLite, optional bigint JS fallback and the existing Rapier initialization warning. The production graph excludes server and baker code. No browser, capture, browser benchmark or bulk bake was run. No new atlases. Production still uses the collision-figure fallback where art is missing.
+
+**Pending manual checks** · Run the actual ER round trip, scripted win/draw/forfeit/timeout and recovery with the service stopped after separate setup. Record public addresses and signatures only. Two independent browser profiles on different networks must confirm both deposits, live ER reports, matching receipt after reload, account switch, session recovery, open cancellation, full refund, restart, fresh rematch, contested join, grace period, TCP and UDP 443, blocked UDP fallback, visual timing, prop attachment and roof reveals. Keep browser checks user-invoked under [Agents.md](Agents.md).
+
+## 2026-12-21 · Offline sprite migration in progress
+
+[Plan.md](concept/Clock-Out-Plan-Art/Plan.md) is authoritative. The entries below this update describe earlier builds. Their browser commands, capture practices, coupled office travel and production rig decisions are superseded. Preserve the staged source and finalized artwork. The checkout already has a connected office, human-driven roof reveals, training, local and solo matches, role kits, equipment, teams, navigation and three incidents.
+
+**Implemented in code** · The source rig remains in the live development build and the independent baker. The Developer pass narrows cloth around the torso, arms and legs, retains IK lengths, and adjusts cel planes, ink, highlights, brows and fist accents. The baker handles sequential eight-view orthographic samples, cropped pages, sockets, event keys, versioned output and interruption checkpoints. The production module graph selects lightweight actors, a bounded atlas cache and contact profiles. It keeps 60 Hz movement and combat, prop handling, room masks and 3D world physics. See [README](README.md) for commands.
+
+**Release status** · No rendered atlases have been generated. All twelve profiles have calibrated gameplay points. All twelve still need asset production and visual sign-off. Use `npm run dev` for the live source model. `npm run dev:sprites` and the production build show a simplified collision figure wherever frames are missing. Production knockdown uses a single dynamic body and slip-based fall and recovery artwork. The 13-body simulation stays available in the live reference. A seeded bot run diverged in score (live 3–0, sprite simulation 3–1 after 720 ticks). Review impact travel, positioning and match balance before release.
+
+**Browser-free evidence** · On Node 24.5, the original six-bot simulation measured 1.009 ms median and 2.524 ms p95 per tick. After separation, `npm run profile:cpu` used seed 1, six fighters, 120 warmup and 600 measured ticks. In a controlled movement run with matching final coordinates, live measured 0.261 ms median and 0.620 ms p95. Sprite simulation measured 0.179 ms and 0.378 ms. The seeded bot workload measured 0.898/1.972 ms and 0.263/0.820 ms respectively. These are individual CPU runs. Bot outcomes differ and none of these figures measures rendering or browser FPS.
+
+**Validation** · The four Node groups, motion and gait scripts, live comparison build, production graph check, standalone renderer module compilation and diff checks passed. All 23 finalized art references resolve and match the staged roadmap. Synthetic in-memory exporter checks cover interruption, reuse, deduplication and cache invalidation. Live and sprite main bundles measured 3,005.91 kB and 2,871.56 kB before gzip, excluding any generated pages. Vite still reports a large main chunk. Rapier emits its initialization deprecation warning.
+
+**Pending user-only validation** · Review the Developer source, then try a single idle bake at 192 px and 12 fps. Check repeat, interruption/resume, actual memory, transparency, eight directions, contacts, gear and back views in-game. Compare 192/256 px and 12–24 fps before wider production. Skinning, WebGL rooftop, Playwright, manual frame profiling, final art review and roster migration remain pending. No Chromium, browser benchmarks, screenshots, previews, recordings or bulk baking were run. Keep these manual activities separate under the WSL rules in [Agents.md](Agents.md).
+
+## Historical checkpoints
+
+### Implemented
 
 - Replaced the rigid renderer and old overlay graph with the hierarchy in src/character/hierarchy.js and the Three.js skeleton in src/character/skeleton.js. The 29 bones have 25 distinct pivots. The 13 Rapier bodies and the authored motion controls remain input sources.
 - Added shared weighted skinning to the shirt, neck, sleeves, arms, seat and trouser legs in humanoid3d.js. The ink and paint use the same bone matrices in cel-shader.js. Accessories follow sockets. V shows live pivots.
@@ -81,3 +111,11 @@ Production build, diff checks and Chromium passed with captures disabled. Tests 
 Removed the Parkour group and the standalone jump, vault, drop and slide across all fighters. Removed the three crates, their Rapier colliders, ledge targeting and climb prompts. The bottom controls now show Movement, Combat and Specials. The punching bag and roof perimeter remain solid. Airborne attacks and the trip still use their own flight timing.
 
 The production build, diff checks and Chromium suite passed with captures disabled. The browser checks exercise the former shortcuts and walk across the cleared floor in both directions. This supersedes the earlier climbing route checks.
+
+## Corner Office and expanded roof, 2026-12-21
+
+The terrace now reaches the front rail and side aisles. E by the glass doors or a click on Office moves both fighters into the side view. E at the right end or a click on Rooftop returns them. The shared camera follows both fighters indoors and in local play. The CEO is the default sparring partner. The CPU responds to attacks inside. Enter toggles local play. See README.md for both control sets.
+
+C grabs and throws. Q smashes. Loose laptops, mugs and plants use right wrist contact, a fixed release direction, simulated flight and animated debris. Held objects travel between rooms. Reset restores the floor items. Large furniture stays in the painted backdrop. The office uses src/office.png. Simulation and rendering live in src/game.js, src/render.js and src/office-props.js.
+
+Production build, diff checks and Chromium passed with captures disabled. The suite includes tests/arena.mjs, interaction timing for all twelve characters, CPU retaliation, local play, camera framing and walking weight transfer. A separate eight-direction sprint check reached the new perimeter. Vite still warns about JavaScript bundle size. The visual review remains with the user.

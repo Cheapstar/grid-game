@@ -4,11 +4,8 @@ import {
   STAGE_DEPTH,
   STAGE_RIGHT,
   interactionGroups,
-} from './rig.js';
-import { boneNames, jointNames } from './hierarchy.js';
-import { strikePoint } from './strike.js';
-import { CharacterAnimator } from './animator.js';
-import { RagdollSimulation } from './ragdoll.js';
+} from './profile.js';
+import { strikePoint, CharacterAnimator, RagdollSimulation, rigCounts } from '#motion';
 
 const CONTROLLER_GROUPS = interactionGroups(COLLISION_GROUPS.CONTROLLER, COLLISION_GROUPS.WORLD);
 
@@ -75,6 +72,7 @@ export class CharacterController {
       stride: 0,
       heading: { x: STAGE_RIGHT.x, z: STAGE_RIGHT.z },
       time: 0,
+      carrying: false,
       mode: 'idle',
       move: null,
       t: 0,
@@ -138,8 +136,7 @@ export class CharacterController {
   get rigStats() {
     return {
       mode: this.mode,
-      jointCount: jointNames.length,
-      boneCount: boneNames.length,
+      ...rigCounts,
       physicsBodies: this.ragdollSim.active ? this.ragdollSim.bodyCount : 1,
       physicsJoints: this.ragdollSim.active ? this.ragdollSim.jointCount : 0,
       recovering: this.recovering,
@@ -162,7 +159,7 @@ export class CharacterController {
     if (this.ragdollSim.active) {
       this.ragdollSim.recovering = false;
       this.ragdollSim.age = 0;
-      this.ragdollSim.setMotorTone('limp');
+      this.ragdollSim.setMotorTone?.('limp');
       this.ragdollSim.applyImpact(force);
     } else {
       this.move = null;
@@ -176,18 +173,18 @@ export class CharacterController {
         { x: this.vx, y: this.vy, z: this.vz },
         force,
       );
-      this.skeleton = this.ragdollSim.readSkeletonPose(currentPose);
+      this.skeleton = this.ragdollSim.readSkeletonPose?.(currentPose) ?? currentPose;
     }
 
     this.mode = 'ragdoll';
     this.t = 0;
-    this.animator.triggerGlassesJolt(1.2);
+    this.animator.triggerGlassesJolt?.(1.2);
     this.effect('hit', { power: 1.25, dir: -this.dir, name: 'impact' });
   }
 
   finishRagdoll() {
     const d = this.profile.dimensions;
-    const dest = this.ragdollSim.worldPosition || this.pos;
+    const dest = this.arena.constrain(this.ragdollSim.worldPosition || this.pos);
     this.yaw = this.ragdollSim.yaw;
     this.targetYaw = this.yaw;
     this.heading = { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
@@ -241,7 +238,7 @@ export class CharacterController {
     if (def.low) this.setLow(true);
     if (def.ultimate) this.recharge = mv.cooldown;
 
-    let brace = null;
+    let brace = def.brace ?? null;
     if (def.power && this.pos.y < 0.2) {
       const reach = def.strikeHand || def.strikeFoot
         ? strikePoint(def, this.animator.evaluateNominal({ action: def.clip || name, t: def.contact }))
@@ -266,7 +263,9 @@ export class CharacterController {
     const point = strikePoint(this.move, this.skeleton);
     const hit = this.arena.checkStrike(this.pos, name, this.yaw, point, !!this.move.flight);
     if (!hit) {
-      this.inform('Line up beside the red bag to hit it');
+      if(this.arena.competitive) {
+        if(this.character.clips[name+'Miss'])this.move.clip=name+'Miss';
+      } else this.inform('Move closer and line up the strike');
       return;
     }
     this.strikeContact = point ? { origin: this.pos, yaw: this.yaw, point } : null;
@@ -277,7 +276,7 @@ export class CharacterController {
     this.power = power;
     this.freeze = this.move.stop ?? (name === 'special' ? 0.105 : 0.06);
     if (name === 'special') {
-      this.animator.triggerGlassesJolt(0.95);
+      this.animator.triggerGlassesJolt?.(0.95);
     }
     this.effect('hit', { power, dir: this.dir, name });
   }
@@ -308,7 +307,7 @@ export class CharacterController {
       this.t = this.ragdollSim.recovering
         ? this.ragdollSim.recoveryProgress
         : Math.min(1, this.ragdollSim.age / Math.max(0.1, this.ragdollSim.stunDuration));
-      const ragdollPose = this.ragdollSim.readSkeletonPose(this.skeleton);
+      const ragdollPose = this.ragdollSim.readSkeletonPose?.(this.skeleton);
       this.skeleton = this.animator.update(dt, {
         action: this.mode,
         time: this.time,
@@ -334,6 +333,7 @@ export class CharacterController {
     if (m) {
       m.age += dt;
       this.t = Math.min(m.age / m.duration, 1);
+      if (m.eventAt && !m.fired && this.t >= m.eventAt) this.t = m.eventAt;
       if (m.contact && !m.struck && this.t >= m.contact) {
         m.struck = true;
         // Sample the authored contact exactly even between fixed ticks.
@@ -364,7 +364,7 @@ export class CharacterController {
       const carry = m.brace && m.struck && !contact ? 0 : 1;
       ux = this.vx = m.flightVelocity.x * carry;
       uz = this.vz = m.flightVelocity.z * carry;
-    } else if (m?.brace && !m.flight && !m.struck) {
+    } else if (m?.brace && !m.flight && !m.struck && !m.fired) {
       // Finish the approach before the worker pivots on the support leg.
       const plant = m.plant ?? m.contact;
       const remaining = Math.max(dt, plant * m.duration - m.age);
@@ -383,7 +383,7 @@ export class CharacterController {
       }
       // Work in the same units as the foot path. Matching projected speed
       // keeps depth and diagonal steps at the same cadence as side views.
-      const pace = running ? mv.runSpeed : mv.walkSpeed / this.arena.strideDistance(this.heading);
+      const pace = (running ? mv.runSpeed : mv.walkSpeed / this.arena.strideDistance(this.heading)) * (this.speedFactor ?? 1);
       const tx = hasInput ? this.heading.x * pace : 0;
       const tz = hasInput ? this.heading.z * pace : 0;
       if (this.grounded && !running && this.mode !== 'run') {
@@ -432,7 +432,7 @@ export class CharacterController {
     this.controller.computeColliderMovement(this.collider, { x: ux * dt, y: this.vy * dt, z: uz * dt });
     const delta = this.controller.computedMovement();
     const p = this.body.translation();
-    this.body.setNextKinematicTranslation({ x: p.x + delta.x, y: p.y + delta.y, z: p.z + delta.z });
+    this.body.setNextKinematicTranslation(this.arena.constrain({ x: p.x + delta.x, y: p.y + delta.y, z: p.z + delta.z }));
     this.world.step();
 
     const next = this.body.translation();
@@ -441,13 +441,13 @@ export class CharacterController {
     const landed = this.controller.computedGrounded() && this.vy <= 0;
     if (landed && !this.grounded && this.vy < -3) {
       this.landing = 1;
-      this.animator.triggerLandingSquash(this.vy);
+      this.animator.triggerLandingSquash?.(this.vy);
       this.effect('land');
     }
     this.grounded = landed;
     if (landed) this.vy = 0;
 
-    const travel = this.arena.strideDistance(delta);
+    const travel = this.arena.strideDistance({ x: next.x - p.x, z: next.z - p.z });
     const walkSpeed = travel / dt;
 
     if (m && this.t >= 1) {
@@ -489,6 +489,8 @@ export class CharacterController {
       airborne: !this.grounded,
       vy: this.vy,
       speed: this.mode === 'walk' ? walkSpeed : Math.hypot(delta.x, delta.z) / dt,
+      carrying: this.carrying,
+      slump: this.slump,
       accelForward,
       accelLateral,
       turnBank: this.turnBank,
