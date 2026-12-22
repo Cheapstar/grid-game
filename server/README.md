@@ -25,6 +25,6 @@ The Node tests use temporary state. The transport tests need loopback sockets. N
 
 ## Configured service
 
-For a separately configured devnet environment, follow the [setup guide](../README.md#separate-devnet-setup) and [environment template](../.env.example). Set the allowed origin, bind address, program and mint addresses, and the referee key path. Provide TLS certificate and key paths for non-loopback hosting. Keep key files outside the checkout.
+For a separately configured devnet environment, follow the [setup guide](../README.md#separate-devnet-setup) and [environment template](../.env.example). Set the allowed origin, bind address, program and mint addresses, and the referee key path. Provide TLS certificate and key paths for direct public hosting. On [Render](../deployment.md#6-deploy-the-room-on-render), enable `CLOCK_RENDER_PROXY=1` and leave both TLS paths unset. Keep key files outside the checkout.
 
 Start the room with `npm run room`. The separate `npm run clock -- …` operator commands can submit transactions. Keep them out of local validation. The [program client](../program/client/chain.js) is shared with the browser.

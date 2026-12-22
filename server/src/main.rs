@@ -139,6 +139,19 @@ async fn quic(h: Shared, incoming: IncomingSession) -> Result<()> {
     }
 }
 
+fn listener_allowed(
+    addr: std::net::SocketAddr,
+    origin: &str,
+    tls: bool,
+    render: Option<&str>,
+    proxy: Option<&str>,
+) -> bool {
+    // Render terminates TLS before forwarding requests to the container.
+    let render_proxy = render == Some("true") && proxy == Some("1") && addr.ip().is_unspecified();
+    (tls || render_proxy) && origin.starts_with("https://")
+        || addr.ip().is_loopback() && origin == "http://localhost:5173"
+}
+
 #[tokio::main(worker_threads = 2)]
 async fn main() -> Result<()> {
     let origin = env::var("CLOCK_ORIGIN")?;
@@ -147,8 +160,14 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|_| "127.0.0.1:8787".into())
         .parse()?;
     ensure!(
-        tls.is_some() && origin.starts_with("https://")
-            || addr.ip().is_loopback() && origin == "http://localhost:5173"
+        listener_allowed(
+            addr,
+            &origin,
+            tls.is_some(),
+            env::var("RENDER").ok().as_deref(),
+            env::var("CLOCK_RENDER_PROXY").ok().as_deref(),
+        ),
+        "Public listeners require an HTTPS CLOCK_ORIGIN and TLS. On Render, set CLOCK_RENDER_PROXY=1 and leave CLOCK_CERT and CLOCK_TLS_KEY unset."
     );
     let mut child = Command::new("node")
         .args(["--conditions=sprites", "server/service.mjs"])
@@ -259,6 +278,25 @@ mod tests {
     };
     use wtransport::{endpoint::ConnectOptions, ClientConfig};
     const ORIGIN: &str = "https://game.test";
+
+    #[test]
+    fn listener_modes() {
+        let public = "0.0.0.0:10000".parse().unwrap();
+        let local = "127.0.0.1:8787".parse().unwrap();
+        let dev = "http://localhost:5173";
+        let render = Some("true");
+        let proxy = Some("1");
+        assert!(listener_allowed(public, ORIGIN, false, render, proxy));
+        assert!(!listener_allowed(public, ORIGIN, false, None, proxy));
+        assert!(!listener_allowed(public, ORIGIN, false, render, None));
+        assert!(!listener_allowed(public, ORIGIN, false, render, Some("0")));
+        assert!(!listener_allowed(public, dev, false, render, proxy));
+        assert!(!listener_allowed(local, ORIGIN, false, render, proxy));
+        assert!(listener_allowed(public, ORIGIN, true, None, None));
+        assert!(!listener_allowed(public, dev, true, None, None));
+        assert!(listener_allowed(local, dev, false, None, None));
+    }
+
     fn setup() -> (Shared, mpsc::Receiver<Value>) {
         let (input, rx) = mpsc::channel(8);
         (

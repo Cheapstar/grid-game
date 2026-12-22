@@ -11,7 +11,7 @@
 | Program and mint already initialized | Reuse the original public addresses and referee file. Skip key generation, program deployment and initialization. Run the verification in step 4. |
 | Hosting an update | Read [updates and recovery](#9-updates-and-recovery) first. |
 
-This is a manual deployment guide. The Docker files and Render-specific changes in step 2 are **proposed setup steps**. They have not been applied to the repository. The examples use Bash from the repository root. Public deployment, account creation, signing and browser checks are separate operator actions.
+The examples use Bash from the repository root. Public deployment, account creation, signing and browser checks are separate operator actions.
 
 ## 1. Prepare the checkout
 
@@ -31,90 +31,11 @@ The escrow test builds a **local test binary** with temporary identities. Never 
 
 ## 2. Prepare the Render service
 
-Render [terminates HTTPS at its proxy](https://render.com/docs/web-services) and forwards HTTP to a single port. Public game traffic uses [secure WebSockets](https://render.com/docs/websocket) on that port. The current Rust startup check rejects a public bind without a certificate. **A Dockerfile alone will not start this server on Render.**
+Render [terminates HTTPS at its proxy](https://render.com/docs/web-services) and forwards HTTP to the container. The [Dockerfile](server/Dockerfile) binds the room to `0.0.0.0` on Render's `PORT`. Use the repository root as the build context. The [Docker ignore file](.dockerignore) excludes local environment files, referee keys and frontend assets.
 
-### Allow Render's internal HTTP listener
+The [room server](server/src/main.rs) allows this HTTP listener when [Render supplies `RENDER=true`](https://render.com/docs/environment-variables), you set `CLOCK_RENDER_PROXY=1`, and `CLOCK_ORIGIN` is the exact HTTPS frontend origin. Leave `CLOCK_CERT` and `CLOCK_TLS_KEY` unset on Render. For direct hosting follow the [native TLS instructions](README.md#run-after-configuration).
 
-In [server/src/main.rs](server/src/main.rs), inside `main()`, replace only the `ensure!` immediately after parsing `CLOCK_BIND` with this block. Keep the existing API and WebSocket origin checks.
-
-```rust
-let render_proxy = env::var("RENDER").as_deref() == Ok("true")
-    && env::var("CLOCK_RENDER_PROXY").as_deref() == Ok("1")
-    && tls.is_none()
-    && addr.ip().is_unspecified();
-ensure!(
-    (tls.is_some() || render_proxy) && origin.starts_with("https://")
-        || addr.ip().is_loopback() && origin == "http://localhost:5173"
-);
-```
-
-[Render supplies `RENDER=true`](https://render.com/docs/environment-variables). Set the second flag only on this proxy-backed service. Leave `CLOCK_CERT` and `CLOCK_TLS_KEY` entirely unset on Render. For direct hosting follow the [native TLS instructions](README.md#run-after-configuration).
-
-In [frontend/src/transport.js](frontend/src/transport.js), replace the WebTransport selection line with the following. This avoids trying a QUIC connection before every Render session. Other hosts retain the current behavior.
-
-```js
-if (import.meta.env.VITE_CLOCK_FORCE_WS !== '1' && !forceWS && url.protocol === 'https:' && window.WebTransport) {
-```
-
-### Create `server/Dockerfile`
-
-The root Cargo workspace builds the Rust binary. At runtime the binary launches Node with the sprite conditions. The server imports the simulation from `frontend/src` and chain helpers from `program/client`.
-
-```dockerfile
-FROM rust:bookworm AS builder
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY program/clock-out/ program/clock-out/
-COPY server/Cargo.toml server/
-COPY server/src/ server/src/
-RUN cargo build --locked --release -j 1 -p clock-room
-
-FROM node:24-bookworm-slim
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY server/*.mjs server/
-COPY server/duel/ server/duel/
-COPY frontend/src/ frontend/src/
-COPY program/client/ program/client/
-COPY --from=builder /app/target/release/clock-room /usr/local/bin/clock-room
-RUN mkdir -p /app/.clock && chown node:node /app/.clock
-USER node
-EXPOSE 10000
-CMD ["sh", "-c", "export CLOCK_BIND=0.0.0.0:${PORT:-10000}; exec clock-room"]
-```
-
-### Create `.dockerignore` in the repository root
-
-[Render puts secret files in the Docker build context](https://render.com/docs/docker). Exclude `referee.json` even though the Dockerfile copies only selected paths. Keep all local keys outside the checkout.
-
-```text
-.git
-.aws
-.agents
-.codex
-.clock
-.sprite-cache
-.env
-.env.*
-referee.json
-**/referee.json
-**/*keypair*.json
-**/*.pem
-**/*.key
-**/*.sqlite*
-**/node_modules
-target
-dist
-test-results
-concept
-docs
-tests
-frontend/tools
-frontend/public
-```
+Build the [frontend](frontend/src/transport.js) with `VITE_CLOCK_FORCE_WS=1` for Render. This selects [secure WebSockets](https://render.com/docs/websocket) immediately and skips the WebTransport connection attempt.
 
 Check the changes locally. The transport tests require TCP and UDP loopback sockets. The final command is optional if Render will build the image.
 

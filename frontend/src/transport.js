@@ -49,7 +49,7 @@ export async function connectRoom(server,ticket,onMessage,onClose,forceWS){
   }
   try{
     const url=new URL('/room',server);
-    if(!forceWS&&url.protocol==='https:'&&window.WebTransport){
+    if(import.meta.env.VITE_CLOCK_FORCE_WS!=='1'&&!forceWS&&url.protocol==='https:'&&window.WebTransport){
       transport=new WebTransport(url.href);
       transport.closed.then(close,close);
       await transport.ready;

@@ -18,7 +18,7 @@ Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL p
 
 ## Clock Out 1v1
 
-See [deployment.md](deployment.md) for the manual Render Docker, Cloudflare Pages and Solana Devnet setup, including the referee secret file and required proxy changes.
+See [deployment.md](deployment.md) for the manual Render Docker, Cloudflare Pages and Solana Devnet setup, including the referee secret file and proxy settings.
 
 The [duel specification](concept/Clock-Out-1v1.md) covers a devnet-only test. The repository includes no public deployment, test mint address or signing keys. Without configuration, the lobby shows deployment status on Connect Wallet. Practice remains available. See the [progress record](RIG_CHECKPOINT.md) for checks still pending.
 
@@ -66,7 +66,9 @@ npm run clock -- rehearse timeout
 
 ### Run after configuration
 
-Start `npm run room` from the project root. In a second terminal run `npm run dev -- --port 5173 --strictPort` and visit `http://localhost:5173`. Use two distinct browser profiles with injected Solana wallets supporting connect, signMessage and signTransaction. Set wallets to devnet. For remote testing use HTTPS on the game site, that exact origin without a trailing slash for CLOCK_ORIGIN, an HTTPS room origin in VITE_CLOCK_SERVER, CLOCK_BIND on port 443, and a valid certificate chain and private key via CLOCK_CERT and CLOCK_TLS_KEY. Rebuild the client when changing public settings. Expose TCP and UDP 443 at the room host. [WebTransport](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport) carries inputs and snapshots in datagrams and control messages in a reliable stream. WSS is the fallback. Plain WS is restricted to loopback development. Test both paths manually on the actual host, including UDP blocked.
+Start `npm run room` from the project root. In a second terminal run `npm run dev -- --port 5173 --strictPort` and visit `http://localhost:5173`. Use two distinct browser profiles with injected Solana wallets supporting connect, signMessage and signTransaction. Set wallets to devnet. For [Render hosting](deployment.md#6-deploy-the-room-on-render), set `CLOCK_RENDER_PROXY=1` on Render and `VITE_CLOCK_FORCE_WS=1` when building the frontend.
+
+For direct hosting use HTTPS on the game site, that exact origin without a trailing slash for CLOCK_ORIGIN, an HTTPS room origin in VITE_CLOCK_SERVER, CLOCK_BIND on port 443, and a valid certificate chain and private key via CLOCK_CERT and CLOCK_TLS_KEY. Rebuild the client when changing public settings. Expose TCP and UDP 443 at the room host. [WebTransport](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport) carries inputs and snapshots in datagrams and control messages in a reliable stream. WSS is the fallback. Plain WS is restricted to loopback development. Test both paths manually on the actual host, including UDP blocked.
 
 The Tokio service owns HTTP, WS and QUIC. A child Node process runs the shared JS simulation and chain worker over private pipes. Start one service per deployment with persistent `.clock/` storage. SQLite retains watched matches, ordered ER submissions, signatures and faucet limits. A restart resumes reconciliation. An unrecoverable active fight is voided. The base timeout remains available independently.
 
