@@ -8,7 +8,7 @@ See [Plan.md](concept/Clock-Out-Plan-Art/Plan.md) for the current roadmap and [R
 
 Original prompt: Okay now get this closer to the specified background and character_artstyle. Use internet to get Skills.md and references whatever you need and get me the prototype as specified.
 
-Desktop focus requested. Using the archived OpenAI develop-web-game SKILL.md as a testing reference. Local Playwright is already installed. The cleaned street plate in src/alley.png was derived from background.png. Original images stay available for comparison. Worker and props use articulated inked drawings, with the camera and Rapier colliders aligned to the new plate.
+Desktop focus requested. Using the archived OpenAI develop-web-game SKILL.md as a testing reference. Local Playwright is already installed. The cleaned street plate in frontend/src/alley.png was derived from background.png. Original images stay available for comparison. Worker and props use articulated inked drawings, with the camera and Rapier colliders aligned to the new plate.
 
 The full-screen desktop build now has a moving rain and reflection layer, an articulated worker, a reactive punching bag, two climbing routes, and eight action buttons. Overtime sends papers flying and Reject flattens the bag with a rubber stamp. The arrow and WASD controls use the current camera projection.
 

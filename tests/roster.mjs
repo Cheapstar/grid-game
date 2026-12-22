@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { CharacterAnimator } from '../src/character/animator.js';
-import { roster, getCharacter, defaultCharacter } from '../src/characters/index.js';
+import { CharacterAnimator } from '../frontend/src/character/animator.js';
+import { roster, getCharacter, defaultCharacter } from '../frontend/src/characters/index.js';
 
 assert.equal(roster.length, 12);
 assert.equal(defaultCharacter.id, 'worker');

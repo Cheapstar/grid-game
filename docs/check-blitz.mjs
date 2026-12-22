@@ -2,7 +2,7 @@
 // Playback uses the current game. The draw and bids are offline models.
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Game, dt } from '../src/game.js';
+import { Game, dt } from '../frontend/src/game.js';
 
 // Each of the three distinct crates should have the same chance at every color.
 const colors = [0, 1, 2, 3, 4, 5];

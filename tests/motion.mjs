@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { solveTwoBoneIK3D } from '../src/character/rig.js';
-import { CharacterAnimator } from '../src/character/animator.js';
-import { workerCharacter } from '../src/characters/worker/index.js';
+import { solveTwoBoneIK3D } from '../frontend/src/character/rig.js';
+import { CharacterAnimator } from '../frontend/src/character/animator.js';
+import { workerCharacter } from '../frontend/src/characters/worker/index.js';
 
 const { profile, moves, clips } = workerCharacter;
 const animator = new CharacterAnimator(profile, clips);

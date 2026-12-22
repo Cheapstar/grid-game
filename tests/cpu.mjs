@@ -1,6 +1,6 @@
 // No renderer, browser, network, images or asset generation.
 import RAPIER from '@dimforge/rapier3d-compat';
-import {Game} from '../src/game.js';
+import {Game} from '../frontend/src/game.js';
 
 await RAPIER.init();
 for (const scripted of [true,false]) {

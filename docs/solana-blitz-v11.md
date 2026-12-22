@@ -6,7 +6,7 @@
 
 | Published guidance | Where grid-game stands |
 | --- | --- |
-| The [v11 eligibility and judging criteria](https://build.magicblock.app/?stage=blitz) specify a MagicBlock Ephemeral Rollup **or** MagicBlock VRF. Judges consider originality, implementation depth and the use of Solana. | [Dependencies](../package.json) and [startup](../src/main.js) show a browser game with no wallet, program or MagicBlock requests. Either integration can meet the technical requirement. Privacy is optional. |
+| The [v11 eligibility and judging criteria](https://build.magicblock.app/?stage=blitz) specify a MagicBlock Ephemeral Rollup **or** MagicBlock VRF. Judges consider originality, implementation depth and the use of Solana. | [Dependencies](../package.json) and [startup](../frontend/src/main.js) show a browser game with no wallet, program or MagicBlock requests. Either integration can meet the technical requirement. Privacy is optional. |
 | The [organizer’s theme](https://luma.com/9psgd8hp), *Play the Market*, centers on competition and ownership of assets. | The worker, bag and three crates give the contest its setting. Hits reset locally. The missing piece is something the winner can keep, transfer and use. |
 | The [submission form](https://build.magicblock.app/?stage=blitz#submit) asks for a wallet, project site, accessible GitHub repo, pitch/demo and Explorer proof. Additional onchain addresses are optional. | Prepare a playable URL and link the actual VRF request and fulfillment, then show a prize transfer. The form checks devnet and mainnet activity. A plain transfer alone does not demonstrate MagicBlock. |
 
@@ -33,7 +33,7 @@ If the rival can read your order, they can answer every 1 with 2, every 2 with 3
 
 I enumerated all 36 ordered pairs. Twelve split 2–1 either way, 18 split 1–1 with one unsold, and six leave all three unsold. Those six mirror matches are the main playtest risk. A replay should keep the stock fixed to prevent fishing for a better draw.
 
-I also ran the [60 Hz game controller](../src/character/controller.js#L232) from spawn, triggering each move when the previous move ended. All six orders worked with both finishers. Each landed three hits in 176 ticks (2.93 s) with Reject or 181 ticks (3.02 s) with Overtime. The [shared 2.8 s recharge](../src/character/rig.js#L163) blocks immediate consecutive specials. Reproduce the checks with `node docs/check-blitz.mjs`. The [script](check-blitz.mjs) models draws and bids locally and tests playback. It makes no network calls.
+I also ran the [60 Hz game controller](../frontend/src/character/controller.js#L232) from spawn, triggering each move when the previous move ended. All six orders worked with both finishers. Each landed three hits in 176 ticks (2.93 s) with Reject or 181 ticks (3.02 s) with Overtime. The [shared 2.8 s recharge](../frontend/src/character/rig.js#L163) blocks immediate consecutive specials. Reproduce the checks with `node docs/check-blitz.mjs`. The [script](check-blitz.mjs) models draws and bids locally and tests playback. It makes no network calls.
 
 ## What to build
 
@@ -57,7 +57,7 @@ Validate the signer, room, round, deadline and permutation. Refuse edits and dup
 
 Release each lot once to the recorded winner’s token account after the result commits. Validate its mint and owner. Return unselected and unsold stock. A disconnected player can resume a claim. Keep a per-lot claim flag and test duplicates. Treat a missing second order as an expired round with no award. One person can control both wallets, so cap test stock and avoid cash prizes.
 
-The browser animates the result. [Strike checks](../src/game.js#L116), [hit counts](../src/character/controller.js#L297) and [time controls](../src/main.js#L132) all run locally and cannot authorize a prize. Leave rain, noise and physics local. The [tie material](../src/character/humanoid3d.js#L75) already uses palette colors. Update its uniforms on equip because [the renderer](../src/render.js#L198) caches by character ID.
+The browser animates the result. [Strike checks](../frontend/src/game.js#L116), [hit counts](../frontend/src/character/controller.js#L297) and [time controls](../frontend/src/main.js#L132) all run locally and cannot authorize a prize. Leave rain, noise and physics local. The [tie material](../frontend/src/character/humanoid3d.js#L75) already uses palette colors. Update its uniforms on equip because [the renderer](../frontend/src/render.js#L198) caches by character ID.
 
 ## Delivery order
 

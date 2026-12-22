@@ -2,10 +2,11 @@ import { defaultClientConditions } from 'vite';
 
 export default ({command, mode}) => {
   const sprites = mode === 'sprites' || (command === 'build' && mode !== 'live');
-  const server={fs:{deny:['.env','.env.*','**/*.{crt,pem,key}','**/.git/**','**/target/**','**/.clock/**','**/*keypair*.json','**/*.sqlite*']}};
-  if (!sprites) return {server};
+  const server={fs:{allow:['.','../concept','../program/client','../node_modules'],deny:['.env','.env.*','**/*.{crt,pem,key}','**/.git/**','**/target/**','**/.clock/**','**/*keypair*.json','**/*.sqlite*']}};
+  const shared = { root:'frontend', envDir:'..', build:{outDir:'../dist'}, server };
+  if (!sprites) return shared;
   return {
-    server,
+    ...shared,
     resolve: {conditions: ['sprites', ...defaultClientConditions]},
     plugins: [{
       name: 'sprite-production-boundary',

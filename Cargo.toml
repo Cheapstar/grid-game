@@ -1,5 +1,5 @@
 [workspace]
-members = ["programs/clock-out", "server"]
+members = ["program/clock-out", "server"]
 resolver = "2"
 
 [profile.release]

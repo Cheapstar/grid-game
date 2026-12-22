@@ -18,11 +18,11 @@
     "profile:cpu": "node tests/cpu.mjs && node --conditions=sprites tests/cpu.mjs",
     "dev:sprites": "vite --mode sprites",
     "build:live": "vite build --mode live",
-    "bake": "node tools/sprite-baker/cli.js",
-    "contacts": "node tools/sprite-baker/contacts.js",
+    "bake": "node frontend/tools/sprite-baker/cli.js",
+    "contacts": "node frontend/tools/sprite-baker/contacts.js",
     "test:duel": "node --conditions=sprites tests/duel.mjs",
     "test:escrow": "node tests/build-escrow.mjs",
-    "clock": "node --env-file=.env duel/operator.mjs",
+    "clock": "node --env-file=.env server/duel/operator.mjs",
     "room": "node --env-file=.env server/launch.mjs",
     "test:transport": "cargo test --locked -j 1 -p clock-room -- --test-threads=1"
   },
@@ -46,16 +46,16 @@
   },
   "imports": {
     "#actors": {
-      "sprites": "./src/sprites/actors.js",
-      "default": "./src/character/live-actors.js"
+      "sprites": "./frontend/src/sprites/actors.js",
+      "default": "./frontend/src/character/live-actors.js"
     },
     "#motion": {
-      "sprites": "./src/sprites/motion.js",
-      "default": "./src/character/live-motion.js"
+      "sprites": "./frontend/src/sprites/motion.js",
+      "default": "./frontend/src/character/live-motion.js"
     },
     "#clips": {
-      "sprites": "./src/sprites/clips.js",
-      "default": "./src/character/live-clips.js"
+      "sprites": "./frontend/src/sprites/clips.js",
+      "default": "./frontend/src/character/live-clips.js"
     }
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { CharacterAnimator } from '../src/character/animator.js';
-import { strikePoint } from '../src/character/strike.js';
-import { workerCharacter } from '../src/characters/worker/index.js';
+import { CharacterAnimator } from '../frontend/src/character/animator.js';
+import { strikePoint } from '../frontend/src/character/strike.js';
+import { workerCharacter } from '../frontend/src/characters/worker/index.js';
 
 const { profile, moves, clips } = workerCharacter;
 const animator = new CharacterAnimator(profile, clips);

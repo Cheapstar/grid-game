@@ -18,13 +18,13 @@ The Clock Out portrait selector uses the four 1536 × 1024 sheets in `concept/de
 art labelled 03 is in `Management02.png`, and 04 is in `Management01.png`.
 Keep those filenames stable. The selector crops portraits from the originals.
 
-Add profiles, guard targets and wardrobe choices in `src/characters/roster.js`.
+Add profiles, guard targets and wardrobe choices in `frontend/src/characters/roster.js`.
 Keep IDs stable, including `worker` for Software Developer. The profiles share
 move timing. Guard substitution preserves completed turns in the kick clips.
-For a new outfit, fit the skinned layers in `src/character/wardrobe.js` and
-trace cloth strips in `src/characters/staff-paint.js`. Check the shared knee
+For a new outfit, fit the skinned layers in `frontend/src/character/wardrobe.js` and
+trace cloth strips in `frontend/src/characters/staff-paint.js`. Check the shared knee
 row and keep paint samples inside the garment, clear of hands and accessories.
-The in-game selector lives in `src/roster-menu.js`. Switching fighters frees
+The in-game selector lives in `frontend/src/roster-menu.js`. Switching fighters frees
 the previous world and mesh resources, while resetting keeps the fighter.
 
 Use [worker.png](concept/Clock-Out-Plan-Art/art/worker.png) for the worker and preserve [CharacterArt.png](concept/demo/CharacterArt.png) for texture registration. Match the
@@ -37,12 +37,12 @@ at 16:9 and 14% at 2558 × 1184. X retains the close-up framing.
 Keep the brush texture attached to the model. The light comes from the cool
 sky and warm office lighting. Keep the reflected colors
 in short strokes. Preserve flat color inside each cel. Adjust `modelScale`
-in `src/game.js` for fighter size relative to the terrace. This also affects
-contact distances and stride length. `desktopZoom` in `src/render.js` frames
+in `frontend/src/game.js` for fighter size relative to the terrace. This also affects
+contact distances and stride length. `desktopZoom` in `frontend/src/render.js` frames
 the rooftop. The live model uses a shared Three.js skeleton. See validation below.
 
 The worker uses `concept/demo/CharacterArt.png` as an authoring texture. Keep the
-1671 × 941 source image with the project. In `src/characters/worker/paint.js`,
+1671 × 941 source image with the project. In `frontend/src/characters/worker/paint.js`,
 each row pairs a span on the posed mesh with a span on the large painted
 figure. The near forearm uses vertical spans. Check these coordinates when
 changing the guard, body proportions or source artwork. The shader blends
@@ -56,34 +56,34 @@ blend weights, silhouette proportions and the moving seam.
 
 ## Source map
 
-- `tools/sprite-baker/` contains the standalone renderer, exporter, metadata and atlas packer.
-- `src/sprites/` contains the production page cache, actor renderer and compact collision data. After contact edits, `npm run contacts` updates gameplay points without drawing images.
+- `frontend/tools/sprite-baker/` contains the standalone renderer, exporter, metadata and atlas packer.
+- `frontend/src/sprites/` contains the production page cache, actor renderer and compact collision data. After contact edits, `npm run contacts` updates gameplay points without drawing images.
 - `package.json` and `vite.config.js` select live development or production sprite modules. Keep the graph check enabled.
-- `src/character/live-actors.js` retains the development view. Use `npm run dev:sprites` for in-game sprite inspection. V shows sockets in that mode.
+- `frontend/src/character/live-actors.js` retains the development view. Use `npm run dev:sprites` for in-game sprite inspection. V shows sockets in that mode.
 
-- `src/character/hierarchy.js` defines the bones and parent order.
+- `frontend/src/character/hierarchy.js` defines the bones and parent order.
   `skeleton.js` converts control poses to parent-local transforms and binds the
   painted surfaces and ink to the same Three.js skeleton.
-- `src/character/rig.js` owns control dimensions, quaternion helpers,
+- `frontend/src/character/rig.js` owns control dimensions, quaternion helpers,
   two-bone IK, pose conversion and blending.
-- `src/character/humanoid3d.js`, `head.js`, `hands.js`, `cloth.js`, and `cel-shader.js`:
+- `frontend/src/character/humanoid3d.js`, `head.js`, `hands.js`, `cloth.js`, and `cel-shader.js`:
   character geometry, face and clothing detail, cel shading, and outlines.
-- `src/character/animator.js` and `locomotion.js`: clip sampling, transitions,
+- `frontend/src/character/animator.js` and `locomotion.js`: clip sampling, transitions,
   gait cycles, and secondary motion.
-- `src/characters/worker/profile.js` and `clips.js`: worker palette, move timing,
+- `frontend/src/characters/worker/profile.js` and `clips.js`: worker palette, move timing,
   poses, and animation timelines. Keep character-specific values here instead
   of adding worker-only branches to the shared rig or animator.
-- `src/character/controller.js` and `strike.js`: input, movement, strike timing,
+- `frontend/src/character/controller.js` and `strike.js`: input, movement, strike timing,
   contact points, and combat state.
-- `src/character/ragdoll.js`: Rapier bodies, constraints, and recovery.
-- `src/render.js`, `src/game.js`, and `src/effects.js`: scene composition,
+- `frontend/src/character/ragdoll.js`: Rapier bodies, constraints, and recovery.
+- `frontend/src/render.js`, `frontend/src/game.js`, and `frontend/src/effects.js`: scene composition,
   world integration, and combat effects.
 
 ## Rooftop Arena and Corner Office
 
 Keep the original 1660 × 948 `concept/demo/RooftopArena.png`. The floor patch in
-`src/rooftop-floor.png` covers the two painted fighters and their reflections.
-Masks in `src/rooftop.frag` and Rapier perimeter vertices in `src/arena.js`
+`frontend/src/rooftop-floor.png` covers the two painted fighters and their reflections.
+Masks in `frontend/src/rooftop.frag` and Rapier perimeter vertices in `frontend/src/arena.js`
 use source pixels with the origin at the top left. Keep the terrace anchored
 to the colliders and apply camera parallax only to the distant panorama.
 The open training floor has a single punching bag and a solid perimeter.
@@ -92,13 +92,13 @@ fighter owns a Rapier world stepped once per tick. Call `game.dispose()` on
 roster changes to release both. Keep the office camera pitch and wrist
 projection in sync when adjusting character scale or perspective.
 
-`src/game.js` owns room changes, interaction state, CPU actions and prop
-trajectories. `src/office-props.js` draws those states using simulation time.
+`frontend/src/game.js` owns room changes, interaction state, CPU actions and prop
+trajectories. `frontend/src/office-props.js` draws those states using simulation time.
 Use `contextual` for interaction moves and align `eventAt` with a key in the
 shared clip. A held item should track the right wrist until release.
 Aerial techniques handle their own takeoff and landing.
-`src/rooftop.js` passes the same simulation clock to the shader and
-`src/roof-papers.js`. Preserve pause, half speed and reduced-motion behavior.
+`frontend/src/rooftop.js` passes the same simulation clock to the shader and
+`frontend/src/roof-papers.js`. Preserve pause, half speed and reduced-motion behavior.
 `tests/rooftop.mjs` checks changes in the rendered regions without saving images.
 
 ## Extending the skeleton

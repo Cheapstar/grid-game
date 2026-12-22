@@ -2,9 +2,9 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
-import { roster } from '../src/characters/index.js';
+import { roster } from '../frontend/src/characters/index.js';
 
-import { exclusive } from '../tools/exclusive.js';
+import { exclusive } from '../frontend/tools/exclusive.js';
 
 exclusive('tests');
 const server = await createServer({ server:{ host:'127.0.0.1', port:0 }, logLevel:'error' });
@@ -122,13 +122,18 @@ try {
   assert.deepEqual(await page.locator('.dock .actions button').evaluateAll(buttons =>
     buttons.map(b => b.dataset.action)), ['punch', 'kick', 'special', 'stamp']);
   assert.equal(await page.locator('#parkour').count(), 0);
-  for (const key of ['Space']) {
-    await press(key);
-    await advance(100);
-    const idle = await state();
-    assert.equal(idle.mode, 'idle', key + ' has no training action');
-    assert.equal(idle.hint, '');
-  }
+  await page.keyboard.down('Tab');
+  await advance(160);
+  assert.equal((await state()).mode,'squat');
+  await page.keyboard.up('Tab');
+  await advance(100);
+  assert.equal((await state()).mode,'idle');
+  await press('Space');
+  await advance(250);
+  assert.equal((await state()).mode,'airborne');
+  assert.ok((await state()).position.y>.8);
+  await advance(500);
+  assert.equal((await state()).mode,'idle');
 
   await reset();
   await hold('d',1250);
@@ -226,6 +231,7 @@ try {
   await reset();
   await hold('s',300);
   const walk = (await state()).screen.y-initial.screen.y;
+  assert.ok(walk>15,'guard shuffle responds within the first 300 ms');
   await reset();
   await page.keyboard.down('Shift');
   await hold('s',300);
@@ -259,9 +265,9 @@ try {
   await press('b');
   await advance(250);
   const flying = await state();
-  assert.ok(flying.ragdoll && flying.mode === 'ragdoll', 'B launches active ragdoll');
-  assert.equal(flying.rig.physicsBodies, 13);
-  assert.equal(flying.rig.physicsJoints, 12);
+  assert.ok(flying.ragdoll && flying.mode === 'ragdoll', 'B launches the authored fall');
+  assert.equal(flying.rig.physicsBodies, 1);
+  assert.equal(flying.rig.physicsJoints, 0);
   await capture('ragdoll');
 
   // Advance until ragdoll enters recovery and then settles back into idle.
@@ -274,7 +280,7 @@ try {
   const recovered = await state();
   assert.ok(!recovered.ragdoll && recovered.grounded && recovered.mode === 'idle', 'ragdoll recovers to idle');
 
-  // Resetting mid-ragdoll must cleanly despawn physics bodies.
+  // Resetting mid-ragdoll must cleanly clear the fall timeline.
   await press('b');
   await advance(150);
   assert.ok((await state()).ragdoll);

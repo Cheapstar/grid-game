@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { CharacterAnimator } from '../src/character/animator.js';
-import { rotateVec } from '../src/character/rig.js';
-import { roster } from '../src/characters/index.js';
-import { workerCharacter } from '../src/characters/worker/index.js';
+import { CharacterAnimator } from '../frontend/src/character/animator.js';
+import { rotateVec } from '../frontend/src/character/rig.js';
+import { roster } from '../frontend/src/characters/index.js';
+import { workerCharacter } from '../frontend/src/characters/worker/index.js';
 
 const { profile, clips } = workerCharacter;
 const { dimensions: d, movement } = profile;

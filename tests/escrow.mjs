@@ -6,9 +6,9 @@ import {createInitializeMintInstruction,createMintToCheckedInstruction,createAss
   createTransferCheckedInstruction,createCloseAccountInstruction,TOKEN_PROGRAM_ID} from '@solana/spl-token';
 import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {worker,Ledger} from '../duel/worker.mjs';
-import {base,instruction,sign,write,config,create,escrow,join,pay,duel,ata,recovery} from '../duel/chain.js';
-import {MAGIC_PROGRAM_ID,report} from '../duel/referee.mjs';
+import {worker,Ledger} from '../server/duel/worker.mjs';
+import {base,instruction,sign,write,config,create,escrow,join,pay,duel,ata,recovery} from '../program/client/chain.js';
+import {MAGIC_PROGRAM_ID,report} from '../server/duel/referee.mjs';
 export async function run(program,admin){
 const vm=new LiteSVM();
 const [host,guest,other,mint,ref]=[1,2,3,4,5].map(()=>Keypair.generate());

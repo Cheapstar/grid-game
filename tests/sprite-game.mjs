@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Game } from '../src/game.js';
-import { roster } from '../src/characters/index.js';
-import { animationState } from '../src/sprites/animation.js';
+import { Game } from '../frontend/src/game.js';
+import { roster } from '../frontend/src/characters/index.js';
+import { animationState } from '../frontend/src/sprites/animation.js';
 
 await RAPIER.init();
 for (const source of roster) {

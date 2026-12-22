@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
-import { roster } from '../src/characters/index.js';
-import { withKit } from '../src/characters/kits.js';
-import { CharacterAnimator } from '../src/character/animator.js';
-import { CharacterAnimator as Collision } from '../src/sprites/motion.js';
-import { animationState, frameAt, facingFor, yawFor } from '../src/sprites/animation.js';
-import { layout } from '../src/sprites/actors.js';
-import { Pages } from '../src/sprites/pages.js';
-import { contacts } from '../tools/sprite-baker/contacts.js';
-import { animations, poseAt, timeline, sockets } from '../tools/sprite-baker/metadata/index.js';
-import { pack, pixels } from '../tools/sprite-baker/atlas-packer/index.js';
-import { trim } from '../tools/sprite-baker/renderer/trim.js';
-import { hash, bakeClip } from '../tools/sprite-baker/exporter/index.js';
+import { roster } from '../frontend/src/characters/index.js';
+import { withKit } from '../frontend/src/characters/kits.js';
+import { CharacterAnimator } from '../frontend/src/character/animator.js';
+import { CharacterAnimator as Collision } from '../frontend/src/sprites/motion.js';
+import { animationState, frameAt, facingFor, yawFor } from '../frontend/src/sprites/animation.js';
+import { layout } from '../frontend/src/sprites/actors.js';
+import { Pages } from '../frontend/src/sprites/pages.js';
+import { contacts } from '../frontend/tools/sprite-baker/contacts.js';
+import { animations, poseAt, timeline, sockets } from '../frontend/tools/sprite-baker/metadata/index.js';
+import { pack, pixels } from '../frontend/tools/sprite-baker/atlas-packer/index.js';
+import { trim } from '../frontend/tools/sprite-baker/renderer/trim.js';
+import { hash, bakeClip } from '../frontend/tools/sprite-baker/exporter/index.js';
 
 const near = (a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 for (let facing=0;facing<8;facing++) {
@@ -28,14 +28,14 @@ assert.ok(animationState(fighter).variant);
 fighter.gear.kind='calculator';
 assert.ok(!animationState(fighter).variant);
 
-const committed = JSON.parse(readFileSync(new URL('../src/sprites/contacts.json',import.meta.url)));
+const committed = JSON.parse(readFileSync(new URL('../frontend/src/sprites/contacts.json',import.meta.url)));
 for (const source of roster) {
   const c = withKit(source);
   const defs = animations(c);
   const animator = new CharacterAnimator(c.profile,c.clips);
   const collision = new Collision(c.profile);
   assert.deepEqual(contacts(source),committed[c.id],'Refresh gameplay anchors with npm run contacts');
-  for (const id of ['idle','walk','run','hookPunch','hookKick','ragdoll','recovering','skill0','skill1','skill2']) {
+  for (const id of ['idle','walk','run','squat','squatCarry','airborne','hookPunch','hookKick','ragdoll','recovering','skill0','skill1','skill2']) {
     assert.ok(defs[id]);
   }
   for (const [id,def] of Object.entries(defs)) {

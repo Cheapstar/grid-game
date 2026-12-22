@@ -124,9 +124,9 @@ The original brief in `concept/Concept.md` calls for a single-player animation a
 
 | Work | Starting point | Acceptance check |
 | --- | --- | --- |
-| Modes and progress | Add mode selection in `src/main.js`. Read hits and landings through `src/game.js`. | Keyboard and button users can complete, pause, resume and retry without connecting a wallet. |
+| Modes and progress | Add mode selection in `frontend/src/main.js`. Read hits and landings through `frontend/src/game.js`. | Keyboard and button users can complete, pause, resume and retry without connecting a wallet. |
 | Movement and art | Compare the run, kicks, punch and 3D worker with the studies in `concept/`. | Check both facings at full and half speed. Look for foot sliding, clipped silhouettes and a mismatch between impact and contact. |
-| Wearable rewards | Update the tie and shadow colors in `src/character/humanoid3d.js`. `src/render.js` caches the worker by character ID. | Equip without reloading. After a transfer, the sender loses access and the recipient can equip the color. |
+| Wearable rewards | Update the tie and shadow colors in `frontend/src/character/humanoid3d.js`. `frontend/src/render.js` caches the worker by character ID. | Equip without reloading. After a transfer, the sender loses access and the recipient can equip the color. |
 | Desktop release | Extend `tests/browser.mjs` and `tests/motion.mjs`. Test the hosted game on a second desktop. | Repeat at 1280 × 720 and 1440 × 900. Record load time and frame pacing. Check audio, focus, resizing and loss of network access. |
 
 **Release decision.** Ship when a new player can finish a shift unaided, retry it and enter Free Training with the market offline. Treat AI opponents, live combat, extra characters and mobile support as separate decisions. Keep assets on devnet pending a security and economy review.

@@ -2,6 +2,16 @@
 
 A desktop office brawler with solo, local team battles and training, based on [Concept.md](concept/demo/Concept.md). Choose Practice offline to start beside the punching bag on the Rooftop Arena. Try a punch, then a kick, then Overtime. Press **Z** for half speed to see the windup, the contact frame and the worker scrambling to catch his glasses.
 
+## Repository layout
+
+| Area | Contents |
+| --- | --- |
+| [frontend](frontend/README.md) | Browser game, shared combat simulation, sprite assets and offline baker |
+| [server](server/README.md) | Rust room transport, Node service, referee and operator commands |
+| [program](program/README.md) | Solana escrow program and shared JavaScript client |
+
+Run npm and Cargo commands from the repository root. The root owns the dependency locks, [integration tests](tests/), [environment template](.env.example), [concept art and roadmap](concept/Clock-Out-Plan-Art/Plan.md) and build outputs.
+
 ## Run locally
 
 Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL printed by Vite in a desktop browser with WebGL 2. The root URL opens the wallet lobby. Use `/?practice` for the original game with the live development rig. No wallet or server is required for practice. Use `npm run dev:sprites` for sprite playback. See the asset status below before building for release.
@@ -39,7 +49,7 @@ set -a
 . ./.env
 set +a
 export CLOCK_PROGRAM_ID="$VITE_CLOCK_PROGRAM"
-cargo build-sbf --manifest-path programs/clock-out/Cargo.toml --arch v0 -j 1
+cargo build-sbf --manifest-path program/clock-out/Cargo.toml --arch v0 -j 1
 ```
 
 3. The deployment operator separately deploys `target/deploy/clock_out.so` to devnet under that exact program address. Do not use Cargo's auto-generated keypair. Confirm the executable and the selected MagicBlock validator are accessible. Then `npm run clock -- initialize` creates the dedicated classic SPL mint and immutable config atomically. The mint has zero decimals and no freeze authority. The referee mints free test tokens. The clients check devnet genesis, the configured program, config PDA, rules version, token program and mint. The server checks its signer. See the [MagicBlock example](https://github.com/magicblock-labs/magicblock-examples/blob/788f335995f744d69cb31c773ce261b9649957a4/counter/anchor/programs/public-counter/src/lib.rs) and [checked transfers](https://solana.com/docs/tokens/basics/transfer-tokens).
@@ -58,7 +68,7 @@ Start `npm run room` from the project root. In a second terminal run `npm run de
 
 The Tokio service owns HTTP, WS and QUIC. A child Node process runs the shared JS simulation and chain worker over private pipes. Start one service per deployment with persistent `.clock/` storage. SQLite retains watched matches, ordered ER submissions, signatures and faucet limits. A restart resumes reconciliation. An unrecoverable active fight is voided. The base timeout remains available independently.
 
-**Player path** · Connect and sign a short-lived origin-bound challenge. Claim 100 free CLOCK once per wallet per hour. Lock 10 and share the invite. The host can cancel until another wallet joins. The join window is 120 seconds. Both players press Ready after the game loads. Use WASD or arrows, Shift, J/K for punches, L for the CEO's uppercut, C to grab or throw, Q to smash. The Developer and CEO start on the terrace and can walk into the office. First to three KOs or the lead at 90 seconds wins. A tie gets 20 seconds of sudden death. The winner receives 20 CLOCK gross, +10 net. The loser nets −10. Platform fee is zero. A rematch requires new approvals.
+**Player path** · Connect and sign a short-lived origin-bound challenge. Claim 100 free CLOCK once per wallet per hour. Lock 10 and share the invite. The host can cancel until another wallet joins. The join window is 120 seconds. Both players press Ready after the game loads. Use WASD or arrows, Shift, Space to jump, Tab to squat, J/K for punches, L for the CEO's uppercut, C to grab or throw, Q to smash. The Developer and CEO start on the terrace and can walk into the office. First to three KOs or the lead at 90 seconds wins. A tie gets 20 seconds of sudden death. The winner receives 20 CLOCK gross, +10 net. The loser nets −10. Platform fee is zero. A rematch requires new approvals.
 
 **Trust and deadlines** · The referee controls simulation ticks, hits and disconnect reports. It can misreport them or withhold the result. The program enforces sequencing, recipient, amount and deadline. A gameplay disconnect after kickoff gets 15 seconds to reconnect, then a sole missing player forfeits. Both absent or ambiguous failure means void or timeout. A wallet disconnect alone does not report a forfeit. The worker submits ordered scores to the ER. Only the Duel PDA is delegated. Escrow and vault remain on base. A terminal ER result is provisional until committed, undelegated and resolved on base. After 10 minutes from funding, any unresolved pot is refundable even after a provisional win. Draws and voids return 10 per funded seat. Network fees and rent are separate. No redemption, real prizes or cash-out. This trusted demo is unsuitable for real-value wagers.
 
@@ -75,6 +85,9 @@ npm run clock -- verify MATCH
 The [Blitz form](https://build.magicblock.app/?stage=blitz) and [organizer listing](https://luma.com/9psgd8hp) identify the Play the Market event. Check the live eligibility wording and deadline before submission. The planned evidence is the integration itself, including both deposits, live ER updates, returned match account and finalized payout, plus a separate refund. Include the wallet, playable site, accessible repository and pitch/demo. Review creativity, implementation depth and use of Solana. Availability of the form and eligibility remain unconfirmed.
 
 ## Play
+
+Movement starts in a quick, low fighting shuffle with both fists up. Hold Shift to sprint. A swing traces the attacking limb in ink. Only confirmed contact adds the fan of brush strokes and small gold flash. Knockdowns use the same authored pedal, hang, splat, bounce and spring back to guard in both builds. Existing sprite libraries need updated walk variants, ragdoll and recovery frames. Hit effects are drawn at runtime.
+
 
 Click the fighter portrait beside Rooftop Arena or press **backtick** to open the Clock Out roster. Use the arrow keys and Enter or click any portrait. Esc closes the roster without changing fighters. **[** and **]** cycle through the lineup during training. Changing fighters starts a fresh round. R returns both fighters to the roof and restores all breakable items.
 
@@ -96,6 +109,8 @@ Each fighter has a distinct guard and outfit. All twelve share the training cont
 | Q | Smash a nearby or held item |
 | Enter | Toggle a second player on this keyboard |
 | Shift | Hold while moving to run |
+| Space | Jump once from the ground, or skip the match intro |
+| Tab | Hold to squat in place and duck high hits. Release to stand |
 | J / K | Straight punch / high kick |
 | J J / K K | Follow with a left hook / spinning heel kick |
 | T | Open the move list and click a technique to perform it |
@@ -109,7 +124,7 @@ Each fighter has a distinct guard and outfit. All twelve share the training cont
 | U | Reject, a giant rubber stamp slam |
 | X | Toggle the close-up camera |
 | Z / M | Toggle half speed / sound |
-| V / B | Toggle rig overlay / test ragdoll impact |
+| V / B | Toggle rig overlay / test cartoon fall |
 | R / F | Reset training / toggle fullscreen |
 | Esc | Pause, review controls and artwork, or resume |
 
@@ -117,13 +132,31 @@ Each fighter has a distinct guard and outfit. All twelve share the training cont
 
 Walk through either open glass doorway. Fighters can enter the office, meeting room or restroom independently. The roof reveals rooms occupied by human players. The CEO is the default training opponent. Choosing the CEO puts the Software Developer on the other side.
 
-In scored play use J, K and L for the selected kit, E for gear and U for the faction ability. P2 uses comma, period and P for attacks, apostrophe for gear and O for the faction ability. Space skips the intro. The lineup offers incident and team settings.
+In scored play use J, K and L for the selected kit, E for gear and U for the character special. P2 uses End to jump, Delete to squat, comma, period and P for attacks, apostrophe for gear and O for the character special. Space skips the intro. The lineup offers incident and team settings.
+
+### Local scored specials
+
+Each fighter has one special with a 0.65-second warning and 12-second cooldown. A short team-colored callout names the caster and move. Specials work with incidents disabled. The online duel retains its separate input set.
+
+| Employee | Special | Management | Special |
+|---|---|---|---|
+| Software Developer | Rage Quit pushes everyone in range on the opposing team | CEO | Mandatory Meeting pulls enemies to the cast point for 1.35 seconds |
+| Unpaid Intern | Notice Period prevents stagger for 4 seconds while damage still applies | HR Manager | Performance Review lowers nearby opponents’ damage by 40% for 5 seconds |
+| Sales Executive | Production Crash slams grounded targets for 28 damage | Project Manager | Deadline Extension adds 3 seconds to an active buff on the nearest eligible ally |
+| Accountant | Coffee Overdose boosts movement and attack speed by 35% for 5 seconds | Engineering Manager | Micromanagement sends two miniature managers after opponents |
+| Customer Support | Reply All hits each nearby enemy for 14 | Finance Director | Cost Cutting launches giant scissors for 23 damage |
+| Graphic Designer | Work From Home leaves a cardboard decoy and hides the fighter for 2 seconds | Operations Manager | We're a Family splits incoming damage across vulnerable linked teammates for 5 seconds |
+
+Deadline Extension and We're a Family require teammates. An unavailable cast costs no cooldown.
+
 
 Try **C** by a mug, laptop or potted plant. After the pickup, press **C** again to throw or **Q** to slam it down. Throws aim at release, so a moving target can dodge. You can bring a held item through the door. Broken items stay broken until reset.
 
-Press **Enter** for local play. P1 uses **WASD** and left Shift. P2 uses **arrows** and right Shift, **comma** to punch, **period** to kick, **slash** to grab or throw and **semicolon** to smash. Press **Enter** again to return to solo play.
+Press **Enter** for local play. P1 uses **WASD** and left Shift. P2 uses **arrows** and right Shift, **End** to jump, **Delete** to squat, **comma** to punch, **period** to kick, **slash** to grab or throw and **semicolon** to smash. Press **Enter** again to return to solo play.
 
 Click any move on the bottom bar to try it. The Kick button also accepts a second press from the impact frame through recovery. The two specials share a 2.8 second recharge indicated by the five bars above the fighter. Stand beside the bag on the same row of tiles for a hit.
+
+Scored fighters have 100 HP. A Developer straight deals 18, a CEO jab 14 and an uppercut 25. Throws deal 26, rolling chairs 31 and Rage Quit and Mandatory Meeting each deal 8. Duck high strikes and jump over sweeps. Body blows and rising uppercuts can still catch a squat. A jump lasts about 0.6 seconds with a short landing recovery. It does not grant invulnerability.
 
 Start aerial kicks from the ground. Each shortcut includes the launch, strike and landing. Press X and Z to inspect a move in close-up at half speed. For the sprint mishap, run with Shift and press G. Normal running never triggers the fall automatically.
 
@@ -133,16 +166,16 @@ Start aerial kicks from the ground. Each shortcut includes the launch, strike an
 
 | Command | Character path |
 |---|---|
-| `npm run dev` | Live authoring reference with the painted models, 29 bones, 25 pivots, IK, weighted skin, ink and 13-body ragdoll. |
+| `npm run dev` | Live authoring reference with the painted models, 29 bones, 25 pivots, IK, weighted skin, ink and authored falls. |
 | `npm run dev:sprites` | Sprite gameplay with the same world and controls. Reload after publishing a clip. V in training marks sockets. |
 | `npm run build` | Production sprite build. A Vite check rejects authoring and baker modules. No browser or baking step. |
 | `npm run build:live` | Comparison build for the user. Writes to the same dist directory. Run the normal build again before shipping. |
 
 ### Source and timing
 
-Keep the [finalized illustrations](concept/Clock-Out-Plan-Art/art/) unchanged. The registered [worker paint](concept/demo/CharacterArt.png) and four staff sheets in `concept/demo/` supply the original texture samples and portraits. Add an ID, proportions, guard and wardrobe in [roster.js](src/characters/roster.js), paint registrations in [staff-paint.js](src/characters/staff-paint.js) and personal skills in [rules.js](src/rules.js). The [authoring modules](src/character/) handle guard substitution, animation interpolation, hand and foot IK, clothing and cel lighting. Keep the striker, follow-up, duration, flight, contact, stop and interaction times in [worker/profile.js](src/characters/worker/profile.js). Match the poses in [clips.js](src/characters/worker/clips.js) and [techniques.js](src/characters/worker/techniques.js). Verify reach, guard, wrist and knee seams. New roster members use the same renderer.
+Keep the [finalized illustrations](concept/Clock-Out-Plan-Art/art/) unchanged. The registered [worker paint](concept/demo/CharacterArt.png) and four staff sheets in `concept/demo/` supply the original texture samples and portraits. Add an ID, proportions, guard and wardrobe in [roster.js](frontend/src/characters/roster.js), paint registrations in [staff-paint.js](frontend/src/characters/staff-paint.js) and personal skills in [rules.js](frontend/src/rules.js). The [authoring modules](frontend/src/character/) handle guard substitution, animation interpolation, hand and foot IK, clothing and cel lighting. Keep the striker, follow-up, duration, flight, contact, stop and interaction times in [worker/profile.js](frontend/src/characters/worker/profile.js). Match the poses in [clips.js](frontend/src/characters/worker/clips.js) and [techniques.js](frontend/src/characters/worker/techniques.js). Verify reach, guard, wrist and knee seams. New roster members use the same renderer.
 
-Run `npm run contacts` after editing gameplay anchors. This Node-only command samples guard points, strikes and item events into `src/sprites/contacts.json` without drawing frames. Commit that data with the source changes. The bake command also refreshes the selected character. Check for stale contacts with `npm run test:sprites`.
+Run `npm run contacts` after editing gameplay anchors. This Node-only command samples guard points, strikes and item events into `frontend/src/sprites/contacts.json` without drawing frames. Commit that data with the source changes. The bake command also refreshes the selected character. Check for stale contacts with `npm run test:sprites`.
 
 ### User-invoked offline baking
 
@@ -160,15 +193,15 @@ npm run bake -- --character worker
 npm run bake -- --all
 ```
 
-The [baker](tools/sprite-baker/) uses a local Vite module server and one headless Chromium WebGL context independent of the game. It loads one model and one animation at a time. It renders transparent pixels to a target at 23° elevation, trims each frame and writes the tile and sockets incrementally to `.sprite-cache/`. It deduplicates identical crops and packs edge-padded PNG pages up to 1024². The log shows direction progress, PNG and decoded sizes, peak Node RSS and sampled process-tree RSS on Linux. Shared memory can be counted twice and GPU memory is excluded. Targets, models, textures and materials are released on changes and shutdown.
+The [baker](frontend/tools/sprite-baker/) uses a local Vite module server and one headless Chromium WebGL context independent of the game. It loads one model and one animation at a time. It renders transparent pixels to a target at 23° elevation, trims each frame and writes the tile and sockets incrementally to `.sprite-cache/`. It deduplicates identical crops and packs edge-padded PNG pages up to 1024². The log shows direction progress, PNG and decoded sizes, peak Node RSS and sampled process-tree RSS on Linux. Shared memory can be counted twice and GPU memory is excluded. Targets, models, textures and materials are released on changes and shutdown.
 
-Use Ctrl+C and repeat the same command to resume. Cache keys cover the selected animation, profile, paint source, shared renderer, tool code, dependency lock and settings. A completed clip is reused. Shared changes can invalidate multiple clips. The last complete manifest stays available while a replacement is generated. Keep `public/sprites/characters/<id>/index.json` with the listed version directories, each containing `clip.json` and its numbered pages. Older versions can coexist locally. Publish the active versions together. Keep the intermediate cache out of source control.
+Use Ctrl+C and repeat the same command to resume. Cache keys cover the selected animation, profile, paint source, shared renderer, tool code, dependency lock and settings. A completed clip is reused. Shared changes can invalidate multiple clips. The last complete manifest stays available while a replacement is generated. Keep `frontend/public/sprites/characters/<id>/index.json` with the listed version directories, each containing `clip.json` and its numbered pages. Older versions can coexist locally. Publish the active versions together. Keep the intermediate cache out of source control.
 
 ### Playback and resources
 
-In [src/sprites/](src/sprites/) the camera-relative facing index starts downstage at zero and advances in 45° steps toward screen right. Each direction has normalized sample times, durations in seconds, page rectangles and crop offsets. The pivot, left and right wrists, ankles and equipment anchors are top-left pixels in the original frame. Subtract the pivot and scale by world pixels per metre divided by the bake density. The current crop supplies the visible fighter, shadow, reflection and held-item placement. Alternate wardrobe clips cover tie, backpack and shoe changes. The animator selects gait by distance and attacks by simulation phase. The gameplay clock owns damage, event timing, flight and recovery even when a page is unavailable.
+In [frontend/src/sprites/](frontend/src/sprites/) the camera-relative facing index starts downstage at zero and advances in 45° steps toward screen right. Each direction has normalized sample times, durations in seconds, page rectangles and crop offsets. The pivot, left and right wrists, ankles and equipment anchors are top-left pixels in the original frame. Subtract the pivot and scale by world pixels per metre divided by the bake density. The current crop supplies the visible fighter, shadow, reflection and held-item placement. Alternate wardrobe clips cover tie, backpack and shoe changes. The animator selects gait by distance and attacks by simulation phase. The gameplay clock owns damage, event timing, flight and recovery even when a page is unavailable.
 
-[Game](src/game.js) and [controller](src/character/controller.js) keep 60 Hz Rapier movement in the 3D environment. The sprite build uses a capsule, a temporary dynamic body for knockdown and samples of the authored slip for fall and recovery. Impact trajectories can differ from the live rig. The shared scene retains the [rooftop](src/rooftop.js), floor patch, weather, paper, lighting, camera, local split view, office props and human-driven roof reveals.
+[Game](frontend/src/game.js) and [controller](frontend/src/character/controller.js) keep 60 Hz Rapier movement in the 3D environment. One collision capsule follows a timed knockback curve during each fall. Both builds use the existing ragdoll and recovering clip identifiers. The shared scene retains the [rooftop](frontend/src/rooftop.js), floor patch, weather, paper, lighting, camera, local split view, office props and human-driven roof reveals. The [building exterior](frontend/src/exterior.js) extends the painted terrace into connected windowed facades against a single seeded skyline. Both builds use the same world coordinates for the glass rail, slab edges and lower floors.
 
 Start with a 96 MiB character page budget across six fighters. Reserve decoded RGBA bytes for in-flight pages, share textures, load current and imminent pages on demand and evict inactive pages. PNG reduces file size. One full 1024² page still costs 4 MiB decoded without mipmaps. Keep mirroring off for asymmetric outfits and attacks. Evaluate GPU compression against ink, transparent edges and socket accuracy before adoption.
 

@@ -1,7 +1,7 @@
 // Production bundle only. Run npm run build first. No captures.
 import {preview} from 'vite';
 import {chromium} from 'playwright';
-import { exclusive } from '../tools/exclusive.js';
+import { exclusive } from '../frontend/tools/exclusive.js';
 exclusive('profile');
 const server=await preview({preview:{host:'127.0.0.1',port:0}});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
