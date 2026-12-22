@@ -17,6 +17,7 @@
     "profile:browser": "node tests/profile.mjs",
     "profile:cpu": "node tests/cpu.mjs && node --conditions=sprites tests/cpu.mjs",
     "dev:sprites": "vite --mode sprites",
+    "build:sprites": "vite build --mode sprites",
     "build:live": "vite build --mode live",
     "bake": "node frontend/tools/sprite-baker/cli.js",
     "contacts": "node frontend/tools/sprite-baker/contacts.js",
@@ -42,7 +43,8 @@
   "devDependencies": {
     "@playwright/test": "^1.56.0",
     "litesvm": "0.3.3",
-    "vite": "^7.2.0"
+    "vite": "^7.2.0",
+    "wrangler": "^4.176.2"
   },
   "imports": {
     "#actors": {

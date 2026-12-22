@@ -269,7 +269,7 @@ Create the frontend first so you have the exact production origin for Render. Fo
 
 Deploy and record the actual production origin, such as `https://clock-out.pages.dev`. Use the stable URL you plan to open, without a trailing slash, path or query. A custom domain and a Pages preview URL have different origins.
 
-At this point practice works at `https://clock-out.pages.dev/?practice`. The wallet lobby needs step 7. The production build uses fallback drawings for unpublished sprites. It never runs the baker. Keep Chromium, Playwright, screenshots, browser benchmarks and sprite baking out of deployment scripts.
+At this point practice works at `https://clock-out.pages.dev/?practice`. The wallet lobby needs step 7. The default production build uses live 3D fighters and excludes sprite atlases. Only the optional `npm run build:sprites` build uses fallback drawings for unpublished clips. Keep Chromium, Playwright, screenshots, browser benchmarks and sprite baking out of deployment scripts.
 
 ## 6. Deploy the room on Render
 

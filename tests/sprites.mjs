@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { roster } from '../frontend/src/characters/index.js';
 import { withKit } from '../frontend/src/characters/kits.js';
@@ -13,6 +15,7 @@ import { animations, poseAt, timeline, sockets } from '../frontend/tools/sprite-
 import { pack, pixels } from '../frontend/tools/sprite-baker/atlas-packer/index.js';
 import { trim } from '../frontend/tools/sprite-baker/renderer/trim.js';
 import { hash, bakeClip } from '../frontend/tools/sprite-baker/exporter/index.js';
+import { clipPlan, discardFrames, selectCharacters } from '../frontend/tools/sprite-baker/plan.js';
 
 const near = (a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 for (let facing=0;facing<8;facing++) {
@@ -29,9 +32,50 @@ fighter.gear.kind='calculator';
 assert.ok(!animationState(fighter).variant);
 
 const committed = JSON.parse(readFileSync(new URL('../frontend/src/sprites/contacts.json',import.meta.url)));
+assert.deepEqual(selectCharacters({pair:true}).map(c=>c.id),['worker','ceo']);
+assert.throws(()=>selectCharacters({pair:true,all:true}));
+assert.throws(()=>selectCharacters({all:true,animation:'idle'}));
+assert.throws(()=>selectCharacters({character:'missing'}));
+const temp = mkdtempSync(join(tmpdir(),'sprite-test-'));
+try {
+  for (const name of ['0-0.json','a'.repeat(64)+'.rgba','keep.json']) writeFileSync(join(temp,name),'');
+  discardFrames(temp);
+  assert.deepEqual(readdirSync(temp),['keep.json']);
+} finally {
+  rmSync(temp,{recursive:true});
+}
 for (const source of roster) {
   const c = withKit(source);
   const defs = animations(c);
+  const planned = clipPlan(source).jobs.map(j=>j.label);
+  const matches = clipPlan(source,{matches:true}).jobs.map(j=>j.label);
+  assert.equal(new Set(planned).size,planned.length);
+  assert.ok(matches.every(label=>planned.includes(label)));
+  for (const [name,def] of Object.entries(animations(source))) {
+    assert.ok(planned.includes(name),source.id+' training '+name);
+    if (def.key || def.group) {
+      assert.ok(!matches.includes(name));
+      assert.ok(!planned.includes(name+'-alternate'));
+    }
+  }
+  for (const name of ['idle','walkCarry','runSlump','squatCarry','airborne','grab','toss','smash','ragdoll','recovering']) {
+    assert.ok(matches.includes(name));
+    assert.equal(matches.includes(name+'-alternate'),['worker','intern','hr'].includes(c.id));
+  }
+  for (const [i,skill] of c.kit.entries()) {
+    const name='skill'+i;
+    if (skill.projectile) {
+      assert.ok(!planned.some(label=>label.startsWith(name)));
+      assert.throws(()=>clipPlan(source,{animation:name}),/grab and toss/);
+      continue;
+    }
+    for (const clip of [name,name+'Miss'].filter(k=>defs[k])) {
+      const variants = matches.filter(k=>k===clip || k===clip+'-alternate');
+      if (skill.gear==='tie') assert.deepEqual(variants,[clip+'-alternate']);
+      else if (skill.gear==='backpack') assert.deepEqual(variants,[clip]);
+      else assert.ok(variants.includes(clip));
+    }
+  }
   const animator = new CharacterAnimator(c.profile,c.clips);
   const collision = new Collision(c.profile);
   assert.deepEqual(contacts(source),committed[c.id],'Refresh gameplay anchors with npm run contacts');

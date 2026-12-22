@@ -27,4 +27,4 @@ npm run test:sprites
 npm run build
 ```
 
-The production build writes to the root `dist/`. Use `npm run build:live` for the live rig. Neither build bakes sprites. Browser checks in [tests](tests/) are imported by the [manual suite](../tests/browser.mjs). Only the user runs browser tests or profiling. Never overlap browser checks with sprite baking.
+The default `npm run build` writes the live 3D game to the root `dist/` and excludes sprite atlases. Use `npm run build:sprites` to replace that output with the optional sprite version. Neither build bakes sprites. Browser checks in [tests](tests/) are imported by the [manual suite](../tests/browser.mjs). Only the user runs browser tests or profiling. Never overlap browser checks with sprite baking.

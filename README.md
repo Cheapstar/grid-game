@@ -14,7 +14,7 @@ Run npm and Cargo commands from the repository root. The root owns the dependenc
 
 ## Run locally
 
-Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL printed by Vite in a desktop browser with WebGL 2. The root URL opens the wallet lobby. Use `/?practice` for the original game with the live development rig. No wallet or server is required for practice. Use `npm run dev:sprites` for sprite playback. See the asset status below before building for release.
+Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL printed by Vite in a desktop browser with WebGL 2. The root URL opens the wallet lobby. Use `/?practice` for the original game. Development and production both use the live 3D characters by default. No wallet or server is required for practice. Use `npm run dev:sprites` for sprite playback. The default build needs no baked sprites.
 
 ## Clock Out 1v1
 
@@ -164,14 +164,15 @@ Start aerial kicks from the ground. Each shortcut includes the launch, strike an
 
 ## Character production
 
-[Plan.md](concept/Clock-Out-Plan-Art/Plan.md) is the authoritative roadmap and art index. See [RIG_CHECKPOINT.md](RIG_CHECKPOINT.md) for measurements and outstanding manual checks. All twelve fighters have source profiles and gameplay contact data. **This checkout has no rendered atlases yet.** Until a clip is available the sprite build draws a simple figure from its collision anchors. That figure does not represent the final art or animation.
+[Plan.md](concept/Clock-Out-Plan-Art/Plan.md) is the authoritative roadmap and art index. See [RIG_CHECKPOINT.md](RIG_CHECKPOINT.md) for measurements and outstanding manual checks. All twelve fighters have source profiles and gameplay contact data. Run `npm run bake -- --all --plan` to check which clips are cached locally without opening a browser. Until a clip is available the sprite build draws a simple figure from its collision anchors. That figure does not represent the final art or animation.
 
 | Command | Character path |
 |---|---|
 | `npm run dev` | Live authoring reference with the painted models, 29 bones, 25 pivots, IK, weighted skin, ink and authored falls. |
 | `npm run dev:sprites` | Sprite gameplay with the same world and controls. Reload after publishing a clip. V in training marks sockets. |
-| `npm run build` | Production sprite build. A Vite check rejects authoring and baker modules. No browser or baking step. |
-| `npm run build:live` | Comparison build for the user. Writes to the same dist directory. Run the normal build again before shipping. |
+| `npm run build` | Default production build with live 3D fighters. Excludes generated sprite atlases and the baker. |
+| `npm run build:live` | Explicit live 3D build for compatibility. |
+| `npm run build:sprites` | Optional sprite build. Includes published atlases and excludes live character modules. Both modes replace `dist/`, so run `npm run build` again to restore the default output. |
 
 ### Source and timing
 
@@ -188,16 +189,20 @@ npm run bake -- --character worker --animation idle
 npm run bake -- --character worker --animation punch --resolution 192 --fps 12
 ```
 
-Compare the same single clip at 192 and 256 pixels with 12, 18 and 24 fps. Defaults are 192 and 12. Resolution measures a nominal 1.5 m guard. The camera has overscan for reaching limbs. Review in the game at normal scale and with X and Z. Check eight headings, contact, release and recovery. Measure page residency and quality before requesting broader production. The following are separate, potentially long manual jobs.
+Compare the same single clip at 192 and 256 pixels with 12, 18 and 24 fps. Defaults are 192 and 12. Resolution measures a nominal 1.5 m guard. The camera has overscan for reaching limbs. Review in the game at normal scale and with X and Z. Check eight headings, contact, release and recovery. Measure page residency and quality before requesting broader production. Choose the smallest job that covers your game mode. Add `--plan` to any command to count missing and cached clips without writing files or starting Chromium.
 
-```sh
-npm run bake -- --character worker
-npm run bake -- --all
-```
+| Command | Coverage |
+|---|---|
+| `npm run bake -- --pair` | Developer and CEO for the default scored Practice matchup and online duel |
+| `npm run bake -- --matches` | All twelve fighters in scored games, including incidents and gear |
+| `npm run bake -- --character worker` | One fighter including training |
+| `npm run bake -- --all` | Full roster including training |
+
+The scored options skip training-only attacks. Unpublished actions still show the fallback in training. The baker keeps eight directions, skips unreachable wardrobe combinations and uses grab and toss for projectile skills. Choosing a smaller job leaves existing published clips in place. Run `npm run build:sprites` after baking to include the new files in `dist/`.
 
 The [baker](frontend/tools/sprite-baker/) uses a local Vite module server and one headless Chromium WebGL context independent of the game. It loads one model and one animation at a time. It renders transparent pixels to a target at 23° elevation, trims each frame and writes the tile and sockets incrementally to `.sprite-cache/`. It deduplicates identical crops and packs edge-padded PNG pages up to 1024². The log shows direction progress, PNG and decoded sizes, peak Node RSS and sampled process-tree RSS on Linux. Shared memory can be counted twice and GPU memory is excluded. Targets, models, textures and materials are released on changes and shutdown.
 
-Use Ctrl+C and repeat the same command to resume. Cache keys cover the selected animation, profile, paint source, shared renderer, tool code, dependency lock and settings. A completed clip is reused. Shared changes can invalidate multiple clips. The last complete manifest stays available while a replacement is generated. Keep `frontend/public/sprites/characters/<id>/index.json` with the listed version directories, each containing `clip.json` and its numbered pages. Older versions can coexist locally. Publish the active versions together. Keep the intermediate cache out of source control.
+Use Ctrl+C and repeat the same command to resume. Cache keys cover the selected animation, profile, paint source, shared renderer, tool code, dependency lock and settings. After publishing each clip, the baker removes its temporary frame files. It reuses the finished metadata and PNG pages on subsequent runs. Shared changes can invalidate multiple clips. The last complete manifest stays available while a replacement is generated. Keep `frontend/public/sprites/characters/<id>/index.json` with the listed version directories, each containing `clip.json` and its numbered pages. Older versions can coexist locally. Publish the active versions together. Keep the intermediate cache out of source control.
 
 ### Playback and resources
 
@@ -223,6 +228,6 @@ Direct checks include `node tests/motion.mjs`, `node tests/gait.mjs` and `git di
 
 **Manual browser checks remain pending.** Only the user invokes `npm run test:browser` for Playwright, including the canvas skinning and WebGL rooftop checks, or `npm run test:full` for Node groups followed by the browser suite. Captures are disabled. Never overlap these commands, browser profiling or baking. They share a process lock. Agents must not launch Playwright or Chromium, run browser benchmarks or bulk bakes, generate screenshots, previews or recordings, or change Windows or WSL configuration. Review visuals directly in the running game.
 
-For manual profiling run `npm run build:live` followed by `npm run profile:browser`. Repeat with `npm run build` and the same settings after publishing the relevant assets. Use `TEAM_SIZE=1` for duels and `TEAM_SIZE=3` for six fighters. Use the same browser, 1440 × 900 viewport, seed 1, warmup, inputs and 60 seconds. Record FPS, median and p95, calls, bodies, estimated textures, peak atlas usage and ten restarts. Flag fallback frames and early match endings before drawing conclusions. The profiler opens Chromium explicitly. It saves no captures.
+For manual profiling run `npm run build` followed by `npm run profile:browser`. Repeat with `npm run build:sprites` and the same settings after publishing the relevant assets. Use `TEAM_SIZE=1` for duels and `TEAM_SIZE=3` for six fighters. Use the same browser, 1440 × 900 viewport, seed 1, warmup, inputs and 60 seconds. Record FPS, median and p95, calls, bodies, estimated textures, peak atlas usage and ten restarts. Flag fallback frames and early match endings before drawing conclusions. The profiler opens Chromium explicitly. It saves no captures.
 
 The browser tests retain the frame-stepping pattern from the [archived Develop Web Game skill](https://github.com/openai/skills/blob/0ed635aad23fb73b98f75e0f99f407ffcaeba4ea/skills/.curated/develop-web-game/SKILL.md). In a user-opened `/?manual` session, `window.advanceTime(100)` advances 100 ms. `window.render_game_to_text()` and `window.__versus.stats()` expose state and resource counters.
