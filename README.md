@@ -18,6 +18,8 @@ Install dependencies with `npm ci` and launch with `npm run dev`. Open the URL p
 
 ## Clock Out 1v1
 
+See [deployment.md](deployment.md) for the manual Render Docker, Cloudflare Pages and Solana Devnet setup, including the referee secret file and required proxy changes.
+
 The [duel specification](concept/Clock-Out-1v1.md) covers a devnet-only test. The repository includes no public deployment, test mint address or signing keys. Without configuration, the lobby shows deployment status on Connect Wallet. Practice remains available. See the [progress record](RIG_CHECKPOINT.md) for checks still pending.
 
 ### Browser-free local checks
@@ -49,7 +51,7 @@ set -a
 . ./.env
 set +a
 export CLOCK_PROGRAM_ID="$VITE_CLOCK_PROGRAM"
-cargo build-sbf --manifest-path program/clock-out/Cargo.toml --arch v0 -j 1
+cargo build-sbf --manifest-path program/clock-out/Cargo.toml --arch v3 -j 1
 ```
 
 3. The deployment operator separately deploys `target/deploy/clock_out.so` to devnet under that exact program address. Do not use Cargo's auto-generated keypair. Confirm the executable and the selected MagicBlock validator are accessible. Then `npm run clock -- initialize` creates the dedicated classic SPL mint and immutable config atomically. The mint has zero decimals and no freeze authority. The referee mints free test tokens. The clients check devnet genesis, the configured program, config PDA, rules version, token program and mint. The server checks its signer. See the [MagicBlock example](https://github.com/magicblock-labs/magicblock-examples/blob/788f335995f744d69cb31c773ce261b9649957a4/counter/anchor/programs/public-counter/src/lib.rs) and [checked transfers](https://solana.com/docs/tokens/basics/transfer-tokens).
